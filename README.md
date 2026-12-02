@@ -1,6 +1,28 @@
 # SkyPulse — Realtime PM2.5 Forecast Platform
 
-SkyPulse dự báo PM2.5 trước một giờ cho 12 trạm Beijing bằng Random Forest và ensemble learning. Một FastAPI Web Service phục vụ API, consumer realtime và dashboard; PostgreSQL lưu observation, forecast, checkpoint và metadata model. Identity Service dùng chung với DA1/DA2 cấp JWT riêng cho `aud=project-three-api`.
+SkyPulse dự báo PM2.5 trước một giờ cho 12 trạm Bắc Kinh. Kiến trúc tách dịch vụ dùng Model API để dựng đặc trưng, nạp artifact và dự báo. Dashboard FastAPI tiếp nhận quan trắc, lưu PostgreSQL và phục vụ giao diện với JWT `aud=project-three-api`.
+
+`DA3-0 → Dashboard backend và giao diện → Model API`. Dashboard lưu quan trắc và kết quả vào PostgreSQL.
+
+| Thành phần | Địa chỉ |
+| --- | --- |
+| Dashboard hiện tại | [SkyPulse](https://skypulse-api-5irf.onrender.com/) |
+| Model API | Lấy URL thật trên Render sau khi tạo dịch vụ |
+| PostgreSQL | [Trang quản trị Render](https://dashboard.render.com/d/dpg-dc7tto7lk1mc73frube0-a), chuỗi kết nối chỉ dùng nội bộ |
+| Nguồn production | [DA3-0 dùng chung](https://beijing-observation-simulator.onrender.com) |
+
+### Chuyển đổi Render thủ công
+
+1. Tắt Auto-Sync của Blueprint đang dùng và tạm tắt Auto-Deploy của dashboard trước khi đẩy nhánh `phuc`. Bản dashboard mới yêu cầu URL Model API khi khởi động.
+2. Khi CI xanh, xem diff Blueprint. Tạo Model API và nhóm biến `skypulse-internal` theo cấu hình. Nếu đồng bộ sẽ triển khai đồng thời dashboard, tạo Model API trước bằng tay rồi đồng bộ Blueprint sau khi dashboard đã có URL. Hai dịch vụ phải nhận cùng một khóa từ nhóm biến. Kiểm tra `/health` và `/docs` ở URL Model API thật.
+3. Đặt `MODEL_API_URL` bằng origin HTTPS của Model API trong **Environment** của dashboard. Render bỏ qua trường `sync: false` khi cập nhật Blueprint hiện có, nên cần điền thủ công. Giữ khóa trong nhóm biến Render, không sao chép vào mã nguồn.
+4. Triển khai dashboard tại URL cũ. Xác nhận `/health` báo Model API `up`, PostgreSQL kết nối, nguồn DA3-0 trùng phiên và có 12 trạm sẵn sàng. Bật lại tự động triển khai sau khi xác minh.
+
+| Model API | Truy cập |
+| --- | --- |
+| `GET /health`, `GET /docs` | Công khai |
+| `GET /api/v1/model`, `GET /api/v1/features/schema` | Công khai |
+| `POST /api/v1/forecast` | Chỉ backend gửi `X-API-Key` |
 
 ## Điểm khác biệt
 
@@ -16,7 +38,8 @@ SkyPulse dự báo PM2.5 trước một giờ cho 12 trạm Beijing bằng Rando
 ## Cấu trúc
 
 ```text
-forecast_app/       FastAPI, consumer, feature builder, DB, SSO, UI
+forecast_app/       FastAPI, consumer, client HTTP, DB, SSO, UI
+model_service/      Model API, feature builder và nạp artifact
 training/           download, chuẩn bị dữ liệu, train và evaluate
 scripts/            simulator local và dữ liệu tổng hợp
 tests/              leakage, feature parity, auth, state và API
@@ -46,6 +69,14 @@ Chạy nguồn quan trắc local để demo nhanh:
 ```
 
 Trong `.env`, đổi URL nguồn sang `http://127.0.0.1:8000` và `ws://127.0.0.1:8000/ws/v1/live`, sau đó chạy:
+
+Để chạy đúng kiến trúc tách dịch vụ, đặt `MODEL_API_URL=http://127.0.0.1:8200` và tự chọn một khóa thử trong trường `MODEL_API_KEY` của file `.env` local. Chạy Model API trong một terminal riêng:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn model_service.main:app --port 8200
+```
+
+Mở thêm một terminal để chạy dashboard:
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn forecast_app.main:app --reload --port 8100

@@ -27,6 +27,9 @@ Random Forest remains the production model because it had the lowest validation 
 
 ## Runtime budget
 
+- Split-service local smoke test: Dashboard HTTP mode used 136.24 MiB RSS and loaded neither scikit-learn nor joblib.
+- Model benchmark: 203.13 MiB after loading the artifact and 55.52 ms for a 12-station batch. These are local measurements, not Render instance metrics.
+
 - Process RSS after model load: 202.40 MB.
 - Model load delta: 119.61 MB.
 - Twelve-station batch latency: 53.16 ms on the local test host.

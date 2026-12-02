@@ -6,8 +6,8 @@
 2. `RealtimeState` rejects duplicate sequence numbers and resets the in-memory segment on a new source session.
 3. Every observation is persisted with the unique key `(session, sequence, station)`.
 4. The last 72 hours per station are kept in memory and can be reconstructed from PostgreSQL after restart.
-5. `features.py` produces the same ordered feature contract for offline training and realtime inference.
-6. `ModelService` loads only the locally controlled joblib artifact and emits a transparent reference band of ± test RMSE. This band is not presented as a calibrated confidence interval.
+5. Dashboard snapshots all ready station windows and queues a single batch through its HTTP client. Observation persistence does not wait for the remote response.
+6. `model_service.features` defines the feature contract for training and serving. Only Model API loads the controlled artifact in production. It returns the forecast, model version and reference band. On outages the client retries on later data, so observations remain available while predictions wait.
 7. Forecasts are persisted and later joined with their actual observation to calculate absolute error.
 8. The authenticated dashboard polls the same-origin API. Only Identity login/register cross origins.
 

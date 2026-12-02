@@ -13,6 +13,10 @@
 
 ## Platform
 
+- [x] Local split-service forecast parity and outage recovery.
+- [ ] Model API deployed independently, shared key and dashboard URL configured on Render.
+- [ ] Split deployment verified against the shared DA3-0 production session.
+
 - [x] SSO contract accepts `project-three-api` and rejects a wrong audience.
 - [x] Observation backfill, duplicate and session-switch flows are covered locally.
 - [x] Rolling-deploy duplicate writes are idempotent across stale service instances.
