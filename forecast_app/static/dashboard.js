@@ -21,6 +21,7 @@ const state = {
   replayFrames: [],
   replayIndex: null,
   replayTimer: null,
+  lastPulse: null,
 };
 
 document.addEventListener('DOMContentLoaded', bootstrap);
@@ -229,6 +230,7 @@ function updateNavigation(resetScroll = false) {
   if (changed && screen === 'admin') void loadAdmin();
   if (changed && screen === 'stations') void loadHistory();
   if (changed && screen === 'board') renderBoard();
+  if (changed && screen === 'overview') renderSelectedStation();
   if (screen === 'map' && (changed || (state.token && !state.mapStations.length))) void loadMap();
   if (screen !== 'map') stopReplay();
   if (screen === 'pca') {
@@ -739,6 +741,13 @@ function syncStationSelector() {
 function renderSystem() {
   const status = state.status || {};
   updateConnectionStatus(status.consumer_connected, status.consumer_status);
+  const pulse = `${status.source_session_id}:${status.last_sequence}`;
+  if (status.last_sequence != null && pulse !== state.lastPulse) {
+    state.lastPulse = pulse;
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      ui('globalStatus').animate([{ boxShadow: '0 0 0 0 #21ba9b66' }, { boxShadow: '0 0 0 12px #21ba9b00' }], 600);
+    }
+  }
   ui('sourceStatus').textContent = status.consumer_connected ? 'Streaming realtime' : humanStatus(status.consumer_status);
   ui('lastUpdate').textContent = status.last_event_at ? new Date(status.last_event_at).toLocaleTimeString('vi-VN') : '--:--:--';
   ui('heroStationCount').textContent = String(status.station_count || state.observations.length).padStart(2, '0');
@@ -781,6 +790,7 @@ function renderSelectedStation() {
   ui('predictedPm25').textContent = formatNumber(predicted);
   ui('heroPm25').textContent = formatNumber(observed);
   ui('heroForecast').textContent = predicted === null ? '--' : formatNumber(predicted);
+  renderAirGauge(observed, predicted, level);
   ui('aqiLabel').textContent = level.label;
   ui('observedNarrative').textContent = level.text;
   ui('observedMeter').style.width = `${Math.min(100, (observed || 0) / 1.5)}%`;
@@ -791,6 +801,36 @@ function renderSelectedStation() {
   ui('bufferDepth').textContent = depth;
   ui('bufferNarrative').textContent = depth >= 25 ? 'Cửa sổ feature đã đủ cho lag và rolling 24 giờ.' : `Còn ${Math.max(0, 25 - depth)} quan trắc để mô hình sẵn sàng.`;
   renderInsight(observed, predicted, depth);
+}
+
+let airParticleLoop = null;
+function renderAirGauge(observed, predicted, level) {
+  ui('overview').style.setProperty('--air-tint', level.soft);
+  ui('overview').style.setProperty('--air-accent', level.color);
+  for (const [id, value] of [['gaugeObserved', observed], ['gaugeForecast', predicted]]) {
+    ui(id).style.visibility = value === null ? 'hidden' : 'visible';
+    ui(id).setAttribute('transform', `rotate(${Math.min(300, Math.max(0, value ?? 0)) * 0.6} 100 95)`);
+  }
+  ui('gaugeLegend').textContent = `Quan trắc ${formatNumber(observed)} · +1 giờ ${formatNumber(predicted)} µg/m³`;
+  cancelAnimationFrame(airParticleLoop);
+  const canvas = ui('airParticles');
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const count = Math.min(32, Math.round(Math.max(0, observed || 0) / 8));
+  const paint = (time) => {
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    if (ui('workspace').dataset.activeScreen !== 'overview' || reduced.matches || !state.token || !count) return;
+    context.fillStyle = level.color;
+    context.globalAlpha = .26;
+    for (let i = 0; i < count; i += 1) {
+      const x = (i * 137 + time * (0.012 + (i % 3) * 0.007)) % canvas.width;
+      const y = (i * 191) % canvas.height;
+      context.fillRect(x, y, 2 + i % 3, 2 + i % 3);
+    }
+    airParticleLoop = requestAnimationFrame(paint);
+  };
+  airParticleLoop = requestAnimationFrame(paint);
 }
 
 function renderInsight(observed, predicted, depth) {

@@ -59,6 +59,7 @@
       </div>
 
       <div class="air-orbit-card">
+        <canvas id="airParticles" width="480" height="480" aria-hidden="true"></canvas>
         <div class="orbit-grid" aria-hidden="true"></div>
         <div class="orbit-ring ring-a"></div>
         <div class="orbit-ring ring-b"></div>
@@ -71,6 +72,15 @@
         <div class="orbit-label label-confidence"><span></span> Dữ liệu <strong id="heroReadiness">--</strong></div>
         <div class="wind-line wind-one"></div>
         <div class="wind-line wind-two"></div>
+        <div class="air-gauge" aria-label="Đồng hồ quan trắc và dự báo PM2.5">
+          <svg viewBox="0 0 200 115" aria-hidden="true">
+            <path d="M20 95 A80 80 0 0 1 180 95" class="gauge-arc" />
+            <line id="gaugeObserved" x1="100" y1="95" x2="38" y2="95" />
+            <line id="gaugeForecast" x1="100" y1="95" x2="49" y2="95" />
+            <circle cx="100" cy="95" r="4" fill="#164c59" />
+          </svg>
+          <small id="gaugeLegend">Quan trắc và dự báo +1 giờ · thang 0–300+</small>
+        </div>
       </div>
     </section>
 

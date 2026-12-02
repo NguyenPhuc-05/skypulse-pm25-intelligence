@@ -184,6 +184,14 @@ footer { padding: 26px clamp(22px, 6.5vw, 100px) 42px; display: flex; align-item
 .startup-status progress { width: min(280px, 100%); accent-color: #08656f; }
 .awaiting-data .chart-wrap { background: repeating-linear-gradient(0deg, transparent 0 28px, #e8f3f5 29px 30px); border-radius: 10px; }
 #sourceHost { overflow-wrap: anywhere; }
+#overview { background: radial-gradient(ellipse at 72% 48%, var(--air-tint, transparent), transparent 58%); }
+#airParticles { position: absolute; width: 100%; height: 100%; inset: 0; pointer-events: none; }
+.air-gauge { position: absolute; inset: auto 18% 3%; text-align: center; }
+.air-gauge svg { display: block; width: min(100%, 160px); height: 72px; margin-inline: auto; overflow: visible; }
+.air-gauge small { font-size: .67rem; font-weight: 800; }
+.gauge-arc { fill: none; stroke: var(--air-accent, #aacbd1); stroke-width: 8; opacity: .65; }
+#gaugeObserved { stroke: #164c59; stroke-width: 5; }
+#gaugeForecast { stroke: #167964; stroke-width: 3; stroke-dasharray: 5 3; }
 @media (max-width: 560px) { .about-grid { grid-template-columns: 1fr; } }
 @media (max-width: 820px) {
   .topbar { height: auto; min-height: 74px; flex-wrap: wrap; }
