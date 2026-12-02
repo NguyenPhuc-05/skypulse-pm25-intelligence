@@ -22,6 +22,34 @@ projects:
                 - render.yaml
 
           - type: web
+            name: skypulse-model-api
+            runtime: python
+            region: singapore
+            plan: free
+            branch: phuc
+            buildCommand: pip install -r requirements-model.txt
+            startCommand: uvicorn model_service.main:app --host 0.0.0.0 --port $PORT
+            healthCheckPath: /health
+            autoDeployTrigger: checksPass
+            buildFilter:
+              paths:
+                - model_service/**
+                - artifacts/**
+                - requirements-model.txt
+                - .python-version
+                - render.yaml
+            envVars:
+              - fromGroup: skypulse-internal
+              - key: MODEL_PATH
+                value: artifacts/model.joblib
+              - key: FEATURE_COLUMNS_PATH
+                value: artifacts/feature_columns.json
+              - key: METRICS_PATH
+                value: artifacts/metrics.json
+              - key: MODEL_TIMEZONE
+                value: Asia/Shanghai
+
+          - type: web
             name: skypulse-api
             runtime: python
             region: singapore
@@ -34,11 +62,11 @@ projects:
             buildFilter:
               paths:
                 - forecast_app/**
-                - artifacts/**
                 - requirements.txt
                 - .python-version
                 - render.yaml
             envVars:
+              - fromGroup: skypulse-internal
               - key: ENVIRONMENT
                 value: production
               - key: DATABASE_URL
@@ -57,14 +85,12 @@ projects:
                 value: "1"
               - key: MODEL_TIMEZONE
                 value: Asia/Shanghai
-              - key: MODEL_PATH
-                value: artifacts/model.joblib
-              - key: FEATURE_COLUMNS_PATH
-                value: artifacts/feature_columns.json
-              - key: METRICS_PATH
-                value: artifacts/metrics.json
-              - key: ALLOW_MODEL_FALLBACK
-                value: "false"
+              - key: MODEL_API_URL
+                sync: false
+              - key: MODEL_API_TIMEOUT_SECONDS
+                value: "20"
+              - key: MODEL_API_RETRIES
+                value: "2"
               - key: CLIENT_ID
                 value: project-three-api
               - key: IDP_API_URL
@@ -82,3 +108,9 @@ projects:
             plan: free
             postgresMajorVersion: "18"
             ipAllowList: []
+
+envVarGroups:
+  - name: skypulse-internal
+    envVars:
+      - key: MODEL_API_KEY
+        generateValue: true
