@@ -1,4 +1,4 @@
-# Local validation report
+# Validation report
 
 Validated on 2026-12-02 during the local and GitHub CI review.
 
@@ -28,11 +28,15 @@ Validated on 2026-12-02 during the local and GitHub CI review.
 - Desktop and mobile dashboard layouts were visually checked; no horizontal overflow was measured at the mobile breakpoint.
 - Identity contract matches DA1/DA2: `/register`, `/login`, `/me`, HS256 and audience `project-three-api`. Local verification supports a shared secret; Render verification keeps the signing key inside Identity Service.
 
-## Remaining approval gates
+## Production deployment
 
 - Docker was not available on the current PATH, so PostgreSQL persistence is implemented and covered through the same SQLAlchemy repository path, but a live local PostgreSQL container has not yet been exercised.
 - Git repository `NguyenPhuc-05/skypulse-pm25-intelligence` was created and the `phuc` branch was pushed.
-- Render accepted the Blueprint plan for two Free web services and one Free PostgreSQL database in Singapore. The plan has not been applied yet.
-- No Render service, database, paid plan, or Identity configuration has been created or modified at this gate.
-- GitHub Actions passed on commit `39e2298`.
-- Next gate: explicitly approve the reviewed Render Blueprint plan, then run production smoke tests.
+- GitHub Actions passed on production commit `e080545` (16 tests, Ruff and compile checks).
+- Render Blueprint is in sync with two Free web services and one Free PostgreSQL database in Singapore.
+- API health reported `status=ok`, `model_loaded=true`, `fallback_active=false`, `database_connected=true`, `consumer_status=streaming` and 12 ready station buffers.
+- Simulator health reported `status=ok`, one active session and 12 stations.
+- Identity Service was updated by merging `project-three-api` and the SkyPulse origin into the existing allowlists; all unrelated variables and secrets were preserved.
+- A production login-contract check from the SkyPulse origin reached Identity and returned the expected invalid-credentials response for a synthetic account. This confirms the client ID and CORS path without creating a user or using real credentials.
+- Identity, SkyPulse API and simulator had no error-level Render logs after deployment. Active DA1/DA2 API services remained unsuspended and had no error-level logs.
+- PostgreSQL remains private-only. The current Render Free database is scheduled to expire on 2027-01-01 unless upgraded or migrated.

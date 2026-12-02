@@ -21,7 +21,7 @@ tests/              leakage, feature parity, auth, state và API
 docs/               kiến trúc và checklist nghiệm thu
 artifacts/          model + feature schema + metrics (sinh khi train)
 data/               dữ liệu raw/processed (không commit)
-render.yaml         Blueprint nháp; chưa được apply khi chưa duyệt
+render.yaml         Blueprint production cho API, simulator và PostgreSQL
 ```
 
 ## Chạy local
@@ -78,10 +78,14 @@ Mở `http://127.0.0.1:8100`.
 
 ## Triển khai
 
-`render.yaml` khai báo hai Web Service và một PostgreSQL trên gói Free tại Singapore. Blueprint đã được Render lập kế hoạch nhưng chưa apply; benchmark artifact/RAM đã được lưu tại `artifacts/benchmark.json`. Khi triển khai, cập nhật Identity Service:
+`render.yaml` đã triển khai hai Web Service và một PostgreSQL trên gói Free tại Singapore:
 
-1. Thêm `project-three-api` vào `CLIENT_IDS`.
-2. Thêm origin dashboard mới vào `FRONTEND_ORIGINS`.
-3. Bật `VERIFY_TOKENS_WITH_IDENTITY=true` để backend xác minh token qua `/me` của Identity Service; SkyPulse vẫn tự kiểm tra `aud=project-three-api` và không sao chép khóa ký sang project khác.
+- Dashboard/API: <https://skypulse-api-5irf.onrender.com>
+- Observation Simulator: <https://skypulse-observation-simulator.onrender.com>
+- PostgreSQL: kết nối riêng qua internal URL; không mở truy cập ngoài.
+
+Identity Service dùng chung đã cho phép `project-three-api` và origin của SkyPulse. Production bật `VERIFY_TOKENS_WITH_IDENTITY=true`: backend tự kiểm tra `aud=project-three-api`, sau đó xác minh chữ ký, hạn token và người dùng qua `/me`. Khóa ký vẫn chỉ nằm trong Identity Service, không được sao chép sang project này.
+
+Smoke test production ngày 2026-12-02 xác nhận model artifact được nạp, PostgreSQL kết nối, consumer streaming đủ 12 trạm và SSO/CORS hoạt động. Xem chi tiết trong [báo cáo validation](docs/LOCAL_VALIDATION.md).
 
 Xem [kiến trúc](docs/ARCHITECTURE.md) và [checklist nghiệm thu](docs/ACCEPTANCE.md).

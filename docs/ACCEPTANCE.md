@@ -21,4 +21,4 @@
 - [x] No secrets or raw data are configured for commit.
 - [x] Local test suite passes from the final handoff directory.
 - [x] GitHub Actions passes on the new repository.
-- [ ] Deployed Render smoke tests pass.
+- [x] Deployed Render smoke tests pass (API, model, PostgreSQL, realtime consumer, simulator and Identity SSO/CORS).
