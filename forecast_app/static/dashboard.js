@@ -17,6 +17,10 @@ const state = {
   boardValues: new Map(),
   pca: null,
   pcaRequest: null,
+  mapStations: [],
+  replayFrames: [],
+  replayIndex: null,
+  replayTimer: null,
 };
 
 document.addEventListener('DOMContentLoaded', bootstrap);
@@ -54,6 +58,25 @@ function bindEvents() {
   });
   ui('boardSort').addEventListener('change', renderBoard);
   ui('errorAnalysisGroup').addEventListener('change', renderErrorAnalysis);
+  ui('mapHeat').addEventListener('change', renderMap);
+  ui('mapLive').addEventListener('click', () => {
+    stopReplay();
+    state.replayIndex = null;
+    renderMap();
+    void loadMap();
+  });
+  ui('replayPlay').addEventListener('click', toggleReplay);
+  ui('replayStep').addEventListener('input', () => {
+    stopReplay();
+    state.replayIndex = Number(ui('replayStep').value);
+    renderMap();
+  });
+  ui('replaySpeed').addEventListener('change', () => {
+    if (state.replayTimer) {
+      stopReplay();
+      void toggleReplay();
+    }
+  });
   ui('pcaRefresh').addEventListener('click', () => void loadPca());
   ui('pcaStation').addEventListener('change', () => void renderPca());
   ui('pcaView').addEventListener('change', () => void renderPca());
@@ -173,6 +196,8 @@ function updateNavigation(resetScroll = false) {
   if (changed && screen === 'admin') void loadAdmin();
   if (changed && screen === 'stations') void loadHistory();
   if (changed && screen === 'board') renderBoard();
+  if (screen === 'map' && (changed || (state.token && !state.mapStations.length))) void loadMap();
+  if (screen !== 'map') stopReplay();
   if (screen === 'pca') {
     if (!state.pca) void loadPca();
     else if (changed) void renderPca();
@@ -322,6 +347,11 @@ function clearSession() {
   state.user = null;
   state.boardValues.clear();
   state.pca = null;
+  stopReplay();
+  state.replayIndex = null;
+  state.replayFrames = [];
+  ui('mapMatrix').replaceChildren();
+  ui('mapMarkers').replaceChildren();
   state.pcaRequest = null;
   ui('pcaRefresh').disabled = false;
   ui('pcaVariance').replaceChildren();
@@ -372,6 +402,11 @@ async function refreshAll() {
     if (status.source_session_id !== state.status?.source_session_id) {
       renderAccuracy();
       if (state.chart) renderChart([]);
+      stopReplay();
+      state.replayIndex = null;
+      state.replayFrames = [];
+      ui('mapMatrix').replaceChildren();
+      if (ui('workspace').dataset.activeScreen === 'map') void loadMap();
     }
     state.status = status;
     ui('databaseStatus').textContent = health.database_connected ? 'Sẵn sàng' : 'Mất kết nối';
@@ -386,6 +421,7 @@ async function refreshAll() {
     renderSelectedStation();
     renderModel();
     if (ui('workspace').dataset.activeScreen === 'board') renderBoard();
+    if (ui('workspace').dataset.activeScreen === 'map' && state.replayIndex === null) renderMap();
     if (ui('workspace').dataset.activeScreen === 'stations') await loadHistory();
     if (health.model_loaded && (!state.model || (health.model_api && state.model.model_version !== health.model_api.model_version))) {
       try {
@@ -403,6 +439,196 @@ async function refreshAll() {
   } finally {
     state.refreshing = false;
   }
+}
+
+async function loadMap() {
+  const token = state.token;
+  if (!token) {
+    ui('mapStatus').textContent = 'Đăng nhập để xem bản đồ quan trắc.';
+    return;
+  }
+  try {
+    const [catalog, replay] = await Promise.all([
+      state.mapStations.length ? { stations: state.mapStations } : fetchJSON('/api/v1/stations'),
+      fetchJSON('/api/v1/replay?hours=24'),
+    ]);
+    if (token !== state.token) return;
+    if (state.status?.source_session_id && replay.source_session_id !== state.status.source_session_id) return;
+    state.mapStations = catalog.stations;
+    stopReplay();
+    state.replayFrames = replay.frames;
+    state.replayIndex = null;
+    ui('replayStep').max = Math.max(0, replay.frames.length - 1);
+    renderMapMatrix();
+    renderMap();
+  } catch (error) {
+    if (token === state.token) ui('mapStatus').textContent = error.message;
+  }
+}
+
+function stopReplay() {
+  clearInterval(state.replayTimer);
+  state.replayTimer = null;
+  ui('replayPlay').textContent = 'Phát lại';
+}
+
+async function toggleReplay() {
+  if (state.replayTimer) {
+    stopReplay();
+    return;
+  }
+  if (!state.replayFrames.length) await loadMap();
+  if (!state.replayFrames.length || ui('workspace').dataset.activeScreen !== 'map') return;
+  const last = state.replayFrames.length - 1;
+  if (state.replayIndex === null || state.replayIndex >= last) state.replayIndex = 0;
+  ui('replayPlay').textContent = 'Tạm dừng';
+  renderMap();
+  state.replayTimer = setInterval(() => {
+    if (state.replayIndex >= last) return stopReplay();
+    state.replayIndex += 1;
+    renderMap();
+  }, 1200 / Number(ui('replaySpeed').value));
+}
+
+function selectMapStation(station) {
+  if (![...ui('stationSelect').options].some((option) => option.value === station)) return;
+  ui('stationSelect').value = station;
+  ui('stationSelect').dispatchEvent(new Event('change'));
+  openScreen('stations');
+}
+
+function mapTime(value) {
+  return value ? new Date(value).toLocaleString('vi-VN', {
+    timeZone: 'Asia/Shanghai', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+  }) : '—';
+}
+
+function mapSvg(tag, attributes = {}, content = '') {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  element.textContent = content;
+  return element;
+}
+
+const windHeadings = 'N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW'.split(' ');
+const mapRadius = (value) => 6 + Math.min(16, Math.sqrt(Math.max(0, value || 0)));
+
+function renderMap() {
+  if (!state.token || ui('workspace').dataset.activeScreen !== 'map') return;
+  const frame = state.replayIndex === null ? null : state.replayFrames[state.replayIndex];
+  const source = frame?.observations || state.observations;
+  const byStation = new Map(source.map((item) => [item.station, item]));
+  const estimates = new Map(state.forecasts.map((item) => [item.station, item.predicted_pm25]));
+  const points = state.mapStations.map(({ station, latitude, longitude }) => ({
+    ...byStation.get(station), station,
+    x: 48 + (longitude - 116.16) * 1170,
+    y: 54 + (40.34 - latitude) * 775,
+  }));
+  const svg = ui('mapMarkers');
+  const focused = document.activeElement?.getAttribute('data-station');
+  svg.replaceChildren(mapSvg('text', { x: 28, y: 30, class: 'map-label' }, '↑ Bắc'));
+  for (const point of points) {
+    const value = numberOrNull(point.pm25);
+    const level = airLevel(value);
+    const radius = mapRadius(value);
+    const predicted = numberOrNull(frame ? point.forecast_for_hour : estimates.get(point.station));
+    const delta = value !== null && predicted !== null ? predicted - value : null;
+    const group = mapSvg('g', {
+      transform: `translate(${point.x} ${point.y})`, tabindex: '0', role: 'button',
+      'data-station': point.station, class: 'map-station',
+    });
+    const label = `${point.station}: ${level.label}; PM2.5 ${formatNumber(value)}; dự báo ${formatNumber(predicted)}; chênh lệch ${formatNumber(delta)} µg/m³`;
+    group.setAttribute('aria-label', label);
+    group.append(mapSvg('title', {}, label));
+    if (frame && predicted !== null) group.append(mapSvg('circle', {
+      r: mapRadius(predicted) + 3, fill: 'none', stroke: '#174754', 'stroke-width': 2, 'stroke-dasharray': '3 3',
+    }));
+    group.append(mapSvg('circle', { r: radius, fill: level.color, stroke: '#fff', 'stroke-width': 2 }));
+    const direction = windHeadings.indexOf((point.wind_direction || '').toUpperCase());
+    if (direction >= 0 && point.wind_speed > 0) {
+      const length = 10 + Math.min(22, point.wind_speed * 3);
+      group.append(mapSvg('path', {
+        d: `M 0 -${radius} v -${length} m -4 5 l 4 -5 l 4 5`,
+        transform: `rotate(${direction * 22.5 + 180})`, stroke: '#174754', fill: 'none', 'stroke-width': 2,
+      }));
+    }
+    group.append(mapSvg('text', { y: radius + 15, 'text-anchor': 'middle', class: 'map-label' }, point.station));
+    group.addEventListener('click', () => selectMapStation(point.station));
+    group.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        selectMapStation(point.station);
+      }
+    });
+    svg.append(group);
+    if (focused === point.station) group.focus({ preventScroll: true });
+  }
+  renderMapHeat(points);
+  ui('replayStep').value = state.replayIndex ?? Math.max(0, state.replayFrames.length - 1);
+  ui('mapStatus').textContent = `${frame ? 'Phát lại' : 'Mới nhất'} · ${mapTime(frame?.source_datetime || source[0]?.source_datetime)} · ${source.length} trạm`;
+}
+
+function renderMapHeat(points) {
+  const canvas = ui('mapHeatLayer');
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  if (!ui('mapHeat').checked) return;
+  const valid = points.filter((point) => numberOrNull(point.pm25) !== null);
+  if (!valid.length) return;
+  const image = context.createImageData(canvas.width, canvas.height);
+  for (let y = 0; y < canvas.height; y += 1) {
+    for (let x = 0; x < canvas.width; x += 1) {
+      let weighted = 0;
+      let weightSum = 0;
+      for (const point of valid) {
+        const distance = (point.x - x * 700 / canvas.width) ** 2 + (point.y - y * 480 / canvas.height) ** 2;
+        const weight = 1 / Math.max(100, distance);
+        weighted += weight * point.pm25;
+        weightSum += weight;
+      }
+      const color = Number.parseInt(airLevel(weighted / weightSum).color.slice(1), 16);
+      const offset = (y * canvas.width + x) * 4;
+      image.data.set([(color >> 16) & 255, (color >> 8) & 255, color & 255, 65], offset);
+    }
+  }
+  context.putImageData(image, 0, 0);
+}
+
+function renderMapMatrix() {
+  const table = document.createElement('table');
+  table.className = 'station-health map-matrix';
+  const heading = table.createTHead().insertRow();
+  for (const label of ['Trạm', ...state.replayFrames.map((frame) => mapTime(frame.source_datetime))]) {
+    const cell = document.createElement('th');
+    cell.scope = 'col';
+    cell.textContent = label;
+    heading.append(cell);
+  }
+  const body = table.createTBody();
+  for (const { station } of state.mapStations) {
+    const row = body.insertRow();
+    const head = document.createElement('th');
+    head.scope = 'row';
+    head.textContent = station;
+    row.append(head);
+    for (const [index, frame] of state.replayFrames.entries()) {
+      const value = numberOrNull(frame.observations.find((entry) => entry.station === station)?.pm25);
+      const level = airLevel(value);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = formatNumber(value);
+      button.style.backgroundColor = level.soft;
+      button.setAttribute('aria-label', `${station}, ${mapTime(frame.source_datetime)}, ${formatNumber(value)} µg/m³, ${level.label}`);
+      button.addEventListener('click', () => {
+        stopReplay();
+        state.replayIndex = index;
+        renderMap();
+      });
+      row.insertCell().append(button);
+    }
+  }
+  ui('mapMatrix').replaceChildren(table);
 }
 
 function renderBoard() {

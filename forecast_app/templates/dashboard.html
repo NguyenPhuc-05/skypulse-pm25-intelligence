@@ -28,6 +28,7 @@
     <nav class="main-nav" aria-label="Điều hướng chính">
       <a class="active" href="#overview">Tổng quan</a>
       <a href="#stations">Trạm đo</a>
+      <a href="#map">Bản đồ</a>
       <a href="#model">Mô hình</a>
       <a href="#pca">PCA 3D</a>
       <a href="#board">Bảng trực tuyến</a>
@@ -75,8 +76,8 @@
 
     <section class="system-strip" data-screen="overview" aria-label="Trạng thái hệ thống">
       <article><span class="system-icon cloud-icon">◌</span><div><small>Nguồn quan trắc</small><strong id="sourceStatus">Đang kết nối</strong><small id="sourceHost"></small></div></article>
-      <article><span class="system-icon db-icon">◇</span><div><small>PostgreSQL</small><strong id="databaseStatus">Sẵn sàng</strong></div></article>
       <article><span class="system-icon model-icon">✦</span><div><small>Mô hình</small><strong id="modelStatus">Đang nạp</strong></div></article>
+      <article><span class="system-icon db-icon">◇</span><div><small>PostgreSQL</small><strong id="databaseStatus">Sẵn sàng</strong></div></article>
       <article><span class="system-icon time-icon">◷</span><div><small>Cập nhật gần nhất</small><strong id="lastUpdate">--:--:--</strong></div></article>
     </section>
 
@@ -98,7 +99,7 @@
         <article class="kpi-card">
           <div class="kpi-top"><span>Dự báo sau 1 giờ</span><span class="trend-chip" id="forecastTrend">--</span></div>
           <div class="kpi-value"><strong id="predictedPm25">--</strong><span>µg/m³</span></div>
-          <p><span id="intervalLabel">Khoảng dự báo</span> <b id="predictionInterval">--</b></p>
+          <p><span id="intervalLabel">Dải tham chiếu ± RMSE test</span> <b id="predictionInterval">--</b></p>
         </article>
         <article class="kpi-card">
           <div class="kpi-top"><span>Sai số gần nhất</span><span class="trend-chip calm">MAE</span></div>
@@ -116,7 +117,7 @@
         <article class="panel chart-panel">
           <div class="panel-heading">
             <div><small>DÒNG THỜI GIAN</small><h3>Quan trắc và dự báo</h3></div>
-            <div class="chart-legend"><span class="legend-observed">Quan trắc</span><span class="legend-forecast">Dự báo</span><span class="legend-band" id="chartBand">Khoảng dự báo</span></div>
+            <div class="chart-legend"><span class="legend-observed">Quan trắc</span><span class="legend-forecast">Dự báo</span><span class="legend-band" id="chartBand">Dải ± RMSE test</span></div>
           </div>
           <div class="chart-wrap"><canvas id="forecastChart" aria-label="Biểu đồ quan trắc và dự báo PM2.5"></canvas></div>
         </article>
@@ -163,6 +164,26 @@
         <th scope="col">Nhóm</th><th scope="col">Số mẫu</th><th scope="col">MAE</th>
         <th scope="col">RMSE</th><th scope="col">Bias</th><th scope="col">MAE persistence</th>
       </tr></thead><tbody id="errorAnalysisRows"></tbody></table></div>
+    </section>
+    <section class="workspace-panel" id="map" data-screen="map" hidden>
+      <header class="panel-hero panel-hero-split">
+        <div><h1>Bản đồ PM2.5 Bắc Kinh</h1><p>Quan trắc từ DA3-0 · µg/m³ · Giờ mô phỏng Bắc Kinh</p></div>
+        <button id="mapLive" type="button">Về dữ liệu mới nhất</button>
+      </header>
+      <div class="panel-controls">
+        <label><input type="checkbox" id="mapHeat" checked> Nội suy giữa các trạm</label>
+        <button id="replayPlay" type="button">Phát lại</button>
+        <label>Tốc độ <select id="replaySpeed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+        <label>Giờ mô phỏng <input id="replayStep" type="range" min="0" max="0" value="0"></label>
+      </div>
+      <p id="mapStatus" role="status"></p>
+      <div class="map-stage">
+        <canvas id="mapHeatLayer" width="104" height="72" aria-hidden="true"></canvas>
+        <svg id="mapMarkers" viewBox="0 0 700 480" aria-label="Sơ đồ vị trí 12 trạm theo tọa độ Bắc Kinh"></svg>
+      </div>
+      <p>Mũi tên chỉ hướng gió thổi tới. Vòng viền khi phát lại là dự báo đã đưa ra cho giờ đang xem. Lớp màu là nội suy từ số đo tại trạm.</p>
+      <h2>Ma trận PM2.5 theo trạm và giờ</h2>
+      <div class="table-scroll" id="mapMatrix"></div>
     </section>
     <section class="workspace-panel" id="pca" data-screen="pca" hidden>
       <header class="panel-hero panel-hero-split">

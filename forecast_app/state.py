@@ -297,9 +297,9 @@ class RealtimeState:
                         ],
                     }
                     for station, buffer in self.buffers.items()
-                    if len(buffer) >= 25 and buffer[-1]["source_datetime"] == source_time
+                    if buffer and buffer[-1]["source_datetime"] == source_time
                 ]
-                if windows:
+                if any(len(window["observations"]) >= 25 for window in windows):
                     self.pending_forecast = (session_id, sequence, windows)
                     if not self.prediction_task or self.prediction_task.done():
                         self.prediction_task = asyncio.create_task(self._run_predictions())
@@ -396,6 +396,45 @@ class RealtimeState:
         async with self.database.sessions() as session:
             rows = (await session.scalars(query)).all()
         return [self._observation_to_row(item) for item in reversed(rows)]
+
+    async def replay(self, hours: int) -> dict:
+        session_id, last = self.source_session_id, self.last_sequence
+        frames = {}
+        if session_id is None or last is None:
+            return {"source_session_id": session_id, "frames": []}
+        minimum = last - hours
+        async with self.database.sessions() as session:
+            observations = (await session.scalars(
+                select(Observation).where(
+                    Observation.source_session_id == session_id,
+                    Observation.source_sequence > minimum,
+                    Observation.source_sequence <= last,
+                ).order_by(Observation.source_sequence, Observation.station)
+            )).all()
+            predictions = (await session.scalars(
+                select(Forecast).where(
+                    Forecast.source_session_id == session_id,
+                    Forecast.source_sequence >= minimum,
+                    Forecast.source_sequence <= last,
+                ).order_by(Forecast.id)
+            )).all()
+        target_values = {}
+        for prediction in predictions:
+            time = _utc_datetime(prediction.forecast_time, "UTC")
+            target_values[time, prediction.station] = prediction.predicted_pm25
+        for observation in observations:
+            row = self._observation_to_row(observation)
+            stamp = row["source_datetime"]
+            frame = frames.setdefault(observation.source_sequence, {
+                "sequence": observation.source_sequence,
+                "source_datetime": stamp,
+                "observations": [],
+            })
+            frame["observations"].append({
+                **row,
+                "forecast_for_hour": target_values.get((stamp, observation.station)),
+            })
+        return {"source_session_id": session_id, "frames": list(frames.values())}
 
     async def accuracy(self, station: str | None, window: int = 24) -> dict:
         source_session_id = self.source_session_id

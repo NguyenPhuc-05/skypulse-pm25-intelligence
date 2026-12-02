@@ -21,6 +21,7 @@ from forecast_app.model_client import ModelClient
 from forecast_app.pca import project_windows
 from forecast_app.schemas import DashboardConfig, ForecastResponse, HealthResponse
 from forecast_app.state import RealtimeState
+from forecast_app.stations import STATION_COORDINATES
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(PACKAGE_DIR / "templates"))
@@ -220,6 +221,23 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         _user: dict = Depends(get_current_user),
     ):
         return await _state(request).accuracy(station or None, window)
+
+    @app.get("/api/v1/stations")
+    async def stations(_user: dict = Depends(get_current_user)):
+        return {
+            "stations": [
+                {"station": station, "latitude": lat, "longitude": lon}
+                for station, (lat, lon) in STATION_COORDINATES.items()
+            ]
+        }
+
+    @app.get("/api/v1/replay")
+    async def replay(
+        request: Request,
+        hours: int = Query(default=24, ge=1, le=48),
+        _user: dict = Depends(get_current_user),
+    ):
+        return await _state(request).replay(hours)
 
     @app.get("/api/v1/history")
     async def forecast_history(

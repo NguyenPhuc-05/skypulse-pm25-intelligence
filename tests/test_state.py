@@ -94,6 +94,10 @@ async def test_duplicate_session_and_buffer_recovery(tmp_path: Path):
     history = await state.history("Dongsi")
     assert history and all(row["source_session_id"] == "session-b" for row in history)
     assert [row["source_sequence"] for row in history] == sorted(row["source_sequence"] for row in history)
+    replay = await state.replay(3)
+    assert replay["source_session_id"] == "session-b"
+    assert [frame["sequence"] for frame in replay["frames"]] == [24, 25, 26]
+    assert replay["frames"][-1]["observations"][0]["forecast_for_hour"] is not None
     await database.dispose()
 
 
