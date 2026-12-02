@@ -345,6 +345,7 @@ function startPolling() {
 
 async function updatePublicHealth() {
   const health = await fetchJSON('/health', false);
+  ui('sourceHost').textContent = health.observation_source?.host || '';
   ui('databaseStatus').textContent = health.database_connected ? 'Sẵn sàng' : 'Mất kết nối';
   ui('modelStatus').textContent = health.model_loaded ? 'Artifact đã nạp' : health.fallback_active ? 'Baseline dự phòng' : 'Chưa sẵn sàng';
   updateConnectionStatus(health.consumer_connected, health.consumer_status);

@@ -29,6 +29,13 @@ class ForecastResponse(BaseModel):
     forecasts: list[ForecastRecord]
 
 
+class ObservationSourceStatus(BaseModel):
+    host: str | None
+    source_session_id: str | None = None
+    last_sequence: int | None = None
+    status: str
+
+
 class HealthResponse(BaseModel):
     status: str
     app_version: str
@@ -41,6 +48,7 @@ class HealthResponse(BaseModel):
     last_sequence: int | None = None
     buffer_ready_stations: int = 0
     latest_forecast_at: datetime | None = None
+    observation_source: ObservationSourceStatus
 
 
 class DashboardConfig(BaseModel):

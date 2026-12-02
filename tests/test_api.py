@@ -32,6 +32,7 @@ async def test_health_and_protected_api(tmp_path: Path, jwt_secret: str):
             assert health.status_code == 200
             assert health.json()["fallback_active"] is True
             assert health.json()["database_connected"] is True
+            assert health.json()["observation_source"]["host"] == "beijing-observation-simulator.onrender.com"
             assert (await client.get("/api/v1/forecasts/latest")).status_code == 401
             token = jwt.encode(
                 {"sub": "7", "aud": "project-three-api"},

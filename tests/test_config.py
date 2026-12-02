@@ -28,6 +28,18 @@ def test_production_rejects_insecure_defaults():
         Settings(environment="production")
 
 
+def test_production_rejects_custom_observation_source():
+    with pytest.raises(ValidationError, match="shared observation source"):
+        Settings(
+            environment="production",
+            database_url="postgresql://database.internal/app",
+            idp_api_url="https://identity.example.com",
+            verify_tokens_with_identity=True,
+            allow_model_fallback=False,
+            observation_service_host="simulator.onrender.com",
+        )
+
+
 def test_production_accepts_postgres_https_and_strict_model_loading():
     settings = Settings(
         environment="production",

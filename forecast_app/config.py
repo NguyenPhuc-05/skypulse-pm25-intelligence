@@ -2,9 +2,12 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+SHARED_OBSERVATION_HOST = "beijing-observation-simulator.onrender.com"
 
 
 class Settings(BaseSettings):
@@ -69,9 +72,18 @@ class Settings(BaseSettings):
             errors.append("ALLOW_MODEL_FALLBACK must be false")
         if not self.idp_api_url.startswith("https://"):
             errors.append("IDP_API_URL must use HTTPS")
+        if (
+            self.effective_observation_http_url != f"https://{SHARED_OBSERVATION_HOST}"
+            or self.effective_observation_ws_url != f"wss://{SHARED_OBSERVATION_HOST}/ws/v1/live"
+        ):
+            errors.append(f"Production must use the shared observation source {SHARED_OBSERVATION_HOST}")
         if errors:
             raise ValueError("Invalid production configuration: " + "; ".join(errors))
         return self
+
+    @property
+    def observation_source_host(self) -> str | None:
+        return urlsplit(self.effective_observation_http_url).hostname
 
     @property
     def effective_observation_http_url(self) -> str:

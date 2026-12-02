@@ -87,6 +87,12 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             "model_loaded": model["model_loaded"],
             "fallback_active": model["fallback_active"],
             "database_connected": database_connected,
+            "observation_source": {
+                "host": settings.observation_source_host,
+                "source_session_id": status["source_session_id"],
+                "last_sequence": status["last_sequence"],
+                "status": status["consumer_status"],
+            },
             **{
                 key: status[key]
                 for key in (
