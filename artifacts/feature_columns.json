@@ -30,5 +30,9 @@
   "pm25_roll_mean_12",
   "pm25_roll_std_12",
   "pm25_roll_mean_24",
-  "pm25_roll_std_24"
+  "pm25_roll_std_24",
+  "wind_u",
+  "wind_v",
+  "nearby_pm25_mean",
+  "upwind_pm25_mean"
 ]

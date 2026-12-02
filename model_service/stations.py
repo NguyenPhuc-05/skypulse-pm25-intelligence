@@ -1,0 +1,15 @@
+# Latitude, longitude. Sustainability 14 (2022), 5104, Table 1.
+STATION_COORDINATES = {
+    "Aotizhongxin": (39.982, 116.397),
+    "Changping": (40.217, 116.230),
+    "Dingling": (40.292, 116.220),
+    "Dongsi": (39.929, 116.417),
+    "Guanyuan": (39.929, 116.339),
+    "Gucheng": (39.914, 116.184),
+    "Huairou": (40.328, 116.628),
+    "Nongzhanguan": (39.937, 116.461),
+    "Shunyi": (40.127, 116.655),
+    "Tiantan": (39.886, 116.407),
+    "Wanliu": (39.987, 116.287),
+    "Wanshouxigong": (39.878, 116.352),
+}

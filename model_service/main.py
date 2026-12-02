@@ -14,6 +14,7 @@ from model_service.config import ModelSettings
 from model_service.features import LAGS, MEASUREMENT_COLUMNS, build_latest_feature
 from model_service.model_service import ModelService
 from model_service.schemas import ForecastBatch
+from model_service.spatial import SPATIAL_FEATURES, WIND_FEATURES
 
 logger = logging.getLogger(__name__)
 MIN_ROWS = max(LAGS) + 1
@@ -88,6 +89,7 @@ def create_app(settings: ModelSettings | None = None) -> FastAPI:
         ready = []
         forecasts = []
         timezone = ZoneInfo(settings.model_timezone)
+        station_rows = {}
         for window in batch.windows:
             rows = []
             for observation in window.observations:
@@ -95,19 +97,28 @@ def create_app(settings: ModelSettings | None = None) -> FastAPI:
                 timestamp = observation.source_datetime
                 row["source_datetime"] = (timestamp if timestamp.tzinfo else timestamp.replace(tzinfo=timezone)).astimezone(UTC)
                 rows.append({**row, "station": window.station})
+            station_rows[window.station] = rows
+        wind = any(column in model.feature_columns for column in WIND_FEATURES)
+        spatial = any(column in model.feature_columns for column in SPATIAL_FEATURES)
+        for station, rows in station_rows.items():
             times = [row["source_datetime"] for row in rows]
             if any(left >= right for left, right in zip(times, times[1:], strict=False)):
-                raise HTTPException(422, f"Quan trắc của {window.station} phải theo thời gian tăng dần")
+                raise HTTPException(422, f"Quan trắc của {station} phải theo thời gian tăng dần")
             contiguous = all(
                 right - left == timedelta(hours=1)
                 for left, right in zip(times[-MIN_ROWS:-1], times[-MIN_ROWS + 1:], strict=False)
             )
-            feature = (
-                build_latest_feature(pd.DataFrame(rows), settings.model_timezone)
-                if len(rows) >= MIN_ROWS and contiguous
-                else None
-            )
-            result = {"station": window.station, "predicted_pm25": None}
+            feature = None
+            if len(rows) >= MIN_ROWS and contiguous:
+                peers = [
+                    item for peer, samples in station_rows.items() if peer != station
+                    for item in samples if times[-1] - timedelta(hours=6) <= item["source_datetime"] <= times[-1]
+                ] if spatial else []
+                feature = build_latest_feature(
+                    pd.DataFrame(rows), settings.model_timezone,
+                    wind=wind, spatial=spatial, peers=pd.DataFrame(peers) if peers else None,
+                )
+            result = {"station": station, "predicted_pm25": None}
             forecasts.append(result)
             if feature is None:
                 result.update(status="insufficient_history", reason="Cần 25 giờ PM2.5 liên tiếp")

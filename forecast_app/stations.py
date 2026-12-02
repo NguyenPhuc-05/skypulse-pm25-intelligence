@@ -1,0 +1,1 @@
+from model_service.stations import STATION_COORDINATES as STATION_COORDINATES

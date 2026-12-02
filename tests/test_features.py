@@ -45,3 +45,19 @@ def test_realtime_features_match_training_contract():
             assert latest[column] == expected[column]
         else:
             assert np.isclose(float(latest[column]), float(expected[column]), equal_nan=True)
+
+
+def test_wind_and_same_hour_spatial_features_match_online():
+    own = observations(34).assign(wind_direction="N")
+    upwind = own.assign(station="Aotizhongxin", pm25=100.0)
+    downwind = own.assign(station="Tiantan", pm25=2.0)
+    data = build_training_frame(pd.concat([own, upwind, downwind]), wind=True, spatial=True)
+    cutoff = own.iloc[30]["source_datetime"]
+    expected = data.loc[(data.station == "Dongsi") & (data.source_datetime == cutoff)].iloc[0]
+    peers = pd.concat([upwind, downwind]).loc[lambda frame: frame.source_datetime <= cutoff]
+    online = build_latest_feature(own.iloc[:31], wind=True, spatial=True, peers=peers)
+    assert online["nearby_pm25_mean"] == 51
+    assert online["upwind_pm25_mean"] == 100
+    assert online["wind_v"] < 0
+    for column in ("wind_u", "wind_v", "nearby_pm25_mean", "upwind_pm25_mean"):
+        assert np.isclose(online[column], expected[column])

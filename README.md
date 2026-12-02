@@ -96,6 +96,20 @@ Mở `http://127.0.0.1:8100`.
 
 `--fast` dùng để smoke test. `--include-stacking` bật rolling-origin stacking và sẽ tốn nhiều RAM/thời gian hơn.
 
+## Đặc trưng gió và không gian
+
+Cùng split theo thời gian, cùng cấu hình Random Forest. Mô hình kết hợp thắng theo RMSE validation. MAE và RMSE có đơn vị µg/m³.
+
+| Cấu hình | MAE val | RMSE val | R² val | MAE test | RMSE test | R² test |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Persistence | 14.1110 | 27.6658 | 0.8159 | 18.9596 | 36.3741 | 0.8651 |
+| Random Forest gốc | 8.5730 | 17.0846 | 0.9298 | 10.6859 | 21.0908 | 0.9546 |
+| Thêm gió | 8.5204 | 16.9288 | 0.9311 | 10.6283 | 21.0052 | 0.9550 |
+| Thêm không gian | 8.2282 | 16.2733 | 0.9363 | 10.2791 | 20.1352 | 0.9587 |
+| Gió và không gian | 8.1938 | 16.1767 | 0.9371 | 10.2307 | 20.1015 | 0.9588 |
+
+RMSE validation giảm từ 17,08 xuống 16,18 µg/m³. Báo cáo từng trạm nằm trong `artifacts/metrics.json`. Tọa độ lấy từ [bảng 1 của nghiên cứu dữ liệu Bắc Kinh](https://www.mdpi.com/2071-1050/14/9/5104).
+
 ## Kiểm thử
 
 ```powershell
