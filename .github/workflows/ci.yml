@@ -16,8 +16,8 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: pip install -r requirements-dev.txt
-      - run: python -m compileall -q forecast_app training scripts tests
-      - run: ruff check forecast_app training scripts tests
+      - run: python -m compileall -q forecast_app model_service training scripts tests
+      - run: ruff check forecast_app model_service training scripts tests
       - run: python -m pytest -q
       - name: Reject committed secrets
         shell: bash
