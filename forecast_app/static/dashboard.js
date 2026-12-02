@@ -347,7 +347,9 @@ async function updatePublicHealth() {
   const health = await fetchJSON('/health', false);
   ui('sourceHost').textContent = health.observation_source?.host || '';
   ui('databaseStatus').textContent = health.database_connected ? 'Sẵn sàng' : 'Mất kết nối';
-  ui('modelStatus').textContent = health.model_loaded ? 'Artifact đã nạp' : health.fallback_active ? 'Baseline dự phòng' : 'Chưa sẵn sàng';
+  const modelStates = { up: 'API mô hình sẵn sàng', waking: 'Đang đánh thức API mô hình', down: 'API mô hình chưa sẵn sàng' };
+  ui('modelStatus').textContent = modelStates[health.model_api?.status] ||
+    (health.model_loaded ? 'Artifact đã nạp' : health.fallback_active ? 'Baseline dự phòng' : 'Chưa sẵn sàng');
   updateConnectionStatus(health.consumer_connected, health.consumer_status);
 }
 
@@ -356,17 +358,22 @@ async function refreshAll() {
   state.refreshing = true;
   const token = state.token;
   try {
-    const [forecastPayload, observationPayload, status, model] = await Promise.all([
+    const [forecastPayload, observationPayload, status, health] = await Promise.all([
       fetchJSON('/api/v1/forecasts/latest'),
       fetchJSON('/api/v1/observations/latest'),
       fetchJSON('/api/v1/status'),
-      fetchJSON('/api/v1/model'),
+      fetchJSON('/health', false),
     ]);
     if (token !== state.token) return;
     state.forecasts = forecastPayload.forecasts || [];
     state.observations = observationPayload.observations || [];
     state.status = status;
-    state.model = model;
+    ui('databaseStatus').textContent = health.database_connected ? 'Sẵn sàng' : 'Mất kết nối';
+    if (health.model_api) {
+      ui('modelStatus').textContent = health.model_api.status === 'up' ? 'API mô hình sẵn sàng'
+        : health.model_api.status === 'waking' ? 'Đang đánh thức API mô hình (có thể mất ~1 phút)'
+        : 'API mô hình chưa sẵn sàng';
+    }
     syncStationSelector();
     renderSystem();
     renderStations();
@@ -374,6 +381,17 @@ async function refreshAll() {
     renderModel();
     if (ui('workspace').dataset.activeScreen === 'board') renderBoard();
     if (ui('workspace').dataset.activeScreen === 'stations') await loadHistory();
+    if (health.model_loaded && (!state.model || (health.model_api && state.model.model_version !== health.model_api.model_version))) {
+      try {
+        const model = await fetchJSON('/api/v1/model');
+        if (token === state.token) {
+          state.model = model;
+          renderModel();
+        }
+      } catch (error) {
+        if (token === state.token) console.warn(error.message);
+      }
+    }
   } catch (error) {
     if (state.token) toast(error.message);
   } finally {

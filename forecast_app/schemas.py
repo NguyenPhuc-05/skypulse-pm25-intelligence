@@ -49,6 +49,7 @@ class HealthResponse(BaseModel):
     buffer_ready_stations: int = 0
     latest_forecast_at: datetime | None = None
     observation_source: ObservationSourceStatus
+    model_api: dict | None = None
 
 
 class DashboardConfig(BaseModel):

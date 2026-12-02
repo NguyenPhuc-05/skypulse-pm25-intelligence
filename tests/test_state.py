@@ -3,13 +3,18 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import httpx
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import func, select
 
 from forecast_app.config import Settings
 from forecast_app.db import Database
+from forecast_app.model_client import ModelClient
 from forecast_app.models import Forecast, Observation
 from forecast_app.state import RealtimeState
+from model_service.config import ModelSettings
+from model_service.main import create_app as create_model_app
 from model_service.model_service import ModelService
 
 
@@ -146,3 +151,47 @@ async def test_rolling_deploy_duplicate_is_idempotent(tmp_path: Path):
     assert observation_count == 1
     assert forecast_count == 1
     await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_remote_model_outage_preserves_data_and_recovers(tmp_path: Path):
+    settings = Settings(
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'remote.db'}",
+        enable_consumer=False,
+        model_api_retries=0,
+    )
+    app = create_model_app(ModelSettings(model_api_key=SecretStr("test-only")))
+    database = Database(settings.database_url)
+    await database.create_schema()
+    async with app.router.lifespan_context(app):
+        asgi = httpx.ASGITransport(app=app)
+        offline = True
+
+        async def handle(request: httpx.Request):
+            if offline:
+                return httpx.Response(503)
+            return await asgi.handle_async_request(request)
+
+        client = ModelClient("http://test", "test-only", 5, 0, httpx.MockTransport(handle))
+        state = RealtimeState(database, None, settings, model_client=client)
+        start = datetime(2013, 3, 1, tzinfo=UTC)
+        try:
+            for sequence in range(25):
+                assert await state.process_event(event(sequence, start + timedelta(hours=sequence)))
+            await state.prediction_task
+            assert state.latest_observations()[0]["pm25"] == 44
+            assert state.latest_forecasts() == []
+            assert client.status == "down"
+            async with database.sessions() as session:
+                assert await session.scalar(select(func.count()).select_from(Observation)) == 25
+
+            offline = False
+            assert await state.process_event(event(25, start + timedelta(hours=25)))
+            await state.prediction_task
+            forecast = state.latest_forecasts()[0]
+            assert forecast["source_sequence"] == 25
+            assert forecast["model_version"] == app.state.model.model_version
+            assert client.status == "up"
+        finally:
+            await client.http.aclose()
+            await database.dispose()

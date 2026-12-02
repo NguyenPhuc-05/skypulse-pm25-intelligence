@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import httpx
 import pandas as pd
 from sqlalchemy import desc, insert, select
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
@@ -12,9 +14,12 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from forecast_app.config import Settings
 from forecast_app.db import Database
+from forecast_app.model_client import ModelClient
 from forecast_app.models import ConsumerCheckpoint, Forecast, Observation, utcnow
 from model_service.features import MEASUREMENT_COLUMNS, build_latest_feature
 from model_service.model_service import ModelService
+
+logger = logging.getLogger(__name__)
 
 SOURCE_FIELD_MAP = {
     "PM2.5": "pm25",
@@ -70,11 +75,15 @@ class RealtimeState:
     def __init__(
         self,
         database: Database,
-        model: ModelService,
+        model: ModelService | None,
         settings: Settings,
+        model_client: ModelClient | None = None,
     ) -> None:
         self.database = database
         self.model = model
+        self.model_client = model_client
+        self.prediction_task: asyncio.Task | None = None
+        self.pending_forecast: tuple[str, int, list[dict]] | None = None
         self.settings = settings
         self.buffers: dict[str, deque[dict]] = defaultdict(lambda: deque(maxlen=settings.buffer_hours + 1))
         self.latest_by_station: dict[str, dict] = {}
@@ -172,6 +181,7 @@ class RealtimeState:
             if session_id != self.source_session_id:
                 self.buffers.clear()
                 self.latest_by_station.clear()
+                self.pending_forecast = None
                 self.source_session_id = session_id
                 self.last_sequence = None
             if self.last_sequence is not None and sequence <= self.last_sequence:
@@ -207,6 +217,8 @@ class RealtimeState:
 
                 forecast_rows = []
                 for station, buffer in self.buffers.items():
+                    if self.model is None:
+                        break
                     feature = build_latest_feature(
                         pd.DataFrame(buffer),
                         timezone_name=self.settings.model_timezone,
@@ -268,7 +280,96 @@ class RealtimeState:
             self.consumer_status = "streaming"
             self.consumer_connected = True
             self.last_error = None
+            if self.model_client:
+                windows = [
+                    {
+                        "station": station,
+                        "observations": [
+                            {
+                                "source_datetime": row["source_datetime"].isoformat(),
+                                **{field: row.get(field) for field in (*MEASUREMENT_COLUMNS, "wind_direction")},
+                            }
+                            for row in list(buffer)[-100:]
+                        ],
+                    }
+                    for station, buffer in self.buffers.items()
+                    if len(buffer) >= 25 and buffer[-1]["source_datetime"] == source_time
+                ]
+                if windows:
+                    self.pending_forecast = (session_id, sequence, windows)
+                    if not self.prediction_task or self.prediction_task.done():
+                        self.prediction_task = asyncio.create_task(self._run_predictions())
             return True
+
+    async def _run_predictions(self) -> None:
+        client = self.model_client
+        if client is None:
+            return
+        while self.pending_forecast:
+            session_id, sequence, windows = self.pending_forecast
+            self.pending_forecast = None
+            try:
+                response = await asyncio.wait_for(
+                    client.forecast(windows, f"{session_id}:{sequence}"),
+                    timeout=self.settings.model_api_timeout_seconds * (self.settings.model_api_retries + 1) + 1,
+                )
+                await self._store_predictions(session_id, sequence, response)
+            except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError) as exc:
+                client.status = "down"
+                client.last_error = type(exc).__name__
+                logger.warning("Model API forecast failed: %s", type(exc).__name__)
+
+    async def _store_predictions(self, session_id: str, sequence: int, response: dict) -> None:
+        async with self.lock:
+            if session_id != self.source_session_id:
+                return
+            forecasts = []
+            for item in response["forecasts"]:
+                if item["status"] != "ok":
+                    continue
+                forecast_time = _utc_datetime(item["forecast_time"], self.settings.model_timezone)
+                actual = next(
+                    (
+                        row["pm25"]
+                        for row in reversed(self.buffers.get(item["station"], ()))
+                        if row["source_datetime"] == forecast_time
+                    ),
+                    None,
+                )
+                forecasts.append(Forecast(
+                    source_session_id=session_id,
+                    source_sequence=sequence,
+                    station=item["station"],
+                    model_version=response["model_version"],
+                    horizon_hours=response["horizon_hours"],
+                    observation_time=_utc_datetime(item["observation_time"], self.settings.model_timezone),
+                    forecast_time=forecast_time,
+                    observed_pm25=item["observed_pm25"],
+                    predicted_pm25=item["predicted_pm25"],
+                    lower_bound=item["lower_bound"],
+                    upper_bound=item["upper_bound"],
+                    actual_pm25=actual,
+                    absolute_error=abs(actual - item["predicted_pm25"]) if actual is not None else None,
+                ))
+            if not forecasts:
+                return
+            rows = [
+                {column.name: getattr(forecast, column.name) for column in Forecast.__table__.columns
+                 if column.name != "id" and getattr(forecast, column.name) is not None}
+                for forecast in forecasts
+            ]
+            # Bulk insert requires the same keys in every row.
+            for row in rows:
+                row.setdefault("actual_pm25", None)
+                row.setdefault("absolute_error", None)
+            async with self.database.sessions() as session:
+                await session.execute(_insert_ignore_conflicts(
+                    Forecast, rows, dialect_name=self.database.engine.dialect.name,
+                    conflict_columns=["source_session_id", "source_sequence", "station", "model_version"],
+                ))
+                await session.commit()
+            for forecast in forecasts:
+                self.latest_by_station[forecast.station] = self._forecast_to_dict(forecast)
 
     async def history(self, station: str | None, limit: int = 120) -> list[dict]:
         query = select(Forecast)

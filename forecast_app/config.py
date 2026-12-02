@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     metrics_path: Path = Path("artifacts/metrics.json")
     model_version: str = "pm25-ensemble-v1"
     allow_model_fallback: bool = True
+    model_api_url: str | None = None
+    model_api_key: SecretStr | None = None
+    model_api_timeout_seconds: float = Field(default=20, gt=0, le=90)
+    model_api_retries: int = Field(default=2, ge=0, le=4)
 
     buffer_hours: int = Field(default=72, ge=25, le=720)
     forecast_horizon: int = Field(default=1, ge=1, le=24)
@@ -58,6 +62,18 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_settings(self) -> Settings:
+        if self.model_api_url and not (
+            self.model_api_key and self.model_api_key.get_secret_value().strip()
+        ):
+            raise ValueError("MODEL_API_KEY is required when MODEL_API_URL is configured")
+        if self.model_api_url:
+            endpoint = urlsplit(self.model_api_url)
+            if (
+                not endpoint.hostname or endpoint.username or endpoint.password
+                or endpoint.query or endpoint.fragment or endpoint.path.rstrip("/")
+                or endpoint.scheme not in ({"https"} if self.is_production else {"http", "https"})
+            ):
+                raise ValueError("MODEL_API_URL must be an HTTP origin (HTTPS in production)")
         if not self.is_production:
             return self
         errors = []

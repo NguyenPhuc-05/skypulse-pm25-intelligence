@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse
@@ -16,6 +17,7 @@ from forecast_app.auth import get_current_user, require_owner
 from forecast_app.config import Settings, get_settings
 from forecast_app.consumer import consume_forever
 from forecast_app.db import Database
+from forecast_app.model_client import ModelClient
 from forecast_app.pca import project_windows
 from forecast_app.schemas import DashboardConfig, ForecastResponse, HealthResponse
 from forecast_app.state import RealtimeState
@@ -34,29 +36,43 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         database = Database(settings.database_url)
         if settings.auto_create_schema:
             await database.create_schema()
-        model = ModelService(
-            settings.model_path,
-            settings.feature_columns_path,
-            settings.metrics_path,
-            settings.model_version,
-            allow_fallback=settings.allow_model_fallback,
-        )
-        state = RealtimeState(database, model, settings)
+        client = None
+        model = None
+        if settings.model_api_url:
+            client = ModelClient(
+                settings.model_api_url,
+                settings.model_api_key.get_secret_value(),
+                settings.model_api_timeout_seconds,
+                settings.model_api_retries,
+            )
+        else:
+            model = ModelService(
+                settings.model_path,
+                settings.feature_columns_path,
+                settings.metrics_path,
+                settings.model_version,
+                allow_fallback=settings.allow_model_fallback,
+            )
+        state = RealtimeState(database, model, settings, model_client=client)
         await state.restore()
         app.state.database = database
         app.state.model = model
+        app.state.model_client = client
         app.state.realtime = state
         app.state.consumer_task = None
         if settings.enable_consumer:
             app.state.consumer_task = asyncio.create_task(consume_forever(state, settings))
-        yield
-        if app.state.consumer_task:
-            app.state.consumer_task.cancel()
-            try:
-                await app.state.consumer_task
-            except asyncio.CancelledError:
-                pass
-        await database.dispose()
+        wake_task = asyncio.create_task(client.wake()) if client else None
+        try:
+            yield
+        finally:
+            tasks = [task for task in (app.state.consumer_task, wake_task, state.prediction_task) if task]
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            if client:
+                await client.http.aclose()
+            await database.dispose()
 
     app = FastAPI(
         title=settings.app_name,
@@ -78,7 +94,11 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     async def health(request: Request):
         state = _state(request)
         status = state.status()
-        model = request.app.state.model.metadata()
+        client = request.app.state.model_client
+        model = request.app.state.model.metadata() if client is None else {
+            "model_loaded": client.status == "up",
+            "fallback_active": False,
+        }
         database_connected = await request.app.state.database.ping()
         healthy = (model["model_loaded"] or model["fallback_active"]) and database_connected
         return {
@@ -87,6 +107,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             "model_loaded": model["model_loaded"],
             "fallback_active": model["fallback_active"],
             "database_connected": database_connected,
+            "model_api": client.health() if client else None,
             "observation_source": {
                 "host": settings.observation_source_host,
                 "source_session_id": status["source_session_id"],
@@ -121,6 +142,12 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         request: Request,
         _user: dict = Depends(get_current_user),
     ):
+        client = request.app.state.model_client
+        if client:
+            try:
+                return await client.metadata()
+            except (httpx.HTTPError, ValueError) as exc:
+                raise HTTPException(503, "API mô hình dự báo chưa sẵn sàng") from exc
         return request.app.state.model.metadata()
 
     @app.get("/api/v1/forecasts/latest", response_model=ForecastResponse)
