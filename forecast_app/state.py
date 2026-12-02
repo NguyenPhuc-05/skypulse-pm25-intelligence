@@ -6,7 +6,9 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pandas as pd
-from sqlalchemy import desc, select
+from sqlalchemy import desc, insert, select
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from forecast_app.config import Settings
 from forecast_app.db import Database
@@ -28,6 +30,24 @@ SOURCE_FIELD_MAP = {
     "WSPM": "wind_speed",
     "wd": "wind_direction",
 }
+
+
+def _insert_ignore_conflicts(
+    model: type[Observation] | type[Forecast],
+    rows: list[dict],
+    *,
+    dialect_name: str,
+    conflict_columns: list[str],
+):
+    if dialect_name == "postgresql":
+        return postgresql_insert(model).values(rows).on_conflict_do_nothing(
+            index_elements=conflict_columns
+        )
+    if dialect_name == "sqlite":
+        return sqlite_insert(model).values(rows).on_conflict_do_nothing(
+            index_elements=conflict_columns
+        )
+    return insert(model).values(rows)
 
 
 def _utc_datetime(value: object, timezone_name: str) -> datetime:
@@ -147,50 +167,34 @@ class RealtimeState:
                 return False
 
             async with self.database.sessions() as db_session:
-                station_names = [row["station"] for row in normalized_rows]
-                stored_observations = set(
-                    (
-                        await db_session.scalars(
-                            select(Observation.station).where(
-                                Observation.source_session_id == session_id,
-                                Observation.source_sequence == sequence,
-                                Observation.station.in_(station_names),
-                            )
-                        )
-                    ).all()
-                )
+                observation_rows = []
                 for row in normalized_rows:
-                    if row["station"] not in stored_observations:
-                        observation_values = {
-                            key: value for key, value in row.items() if key != "raw_payload"
+                    observation_values = {
+                        key: value for key, value in row.items() if key != "raw_payload"
+                    }
+                    observation_rows.append(
+                        {
+                            "source_session_id": session_id,
+                            "source_sequence": sequence,
+                            "raw_payload": row["raw_payload"],
+                            **observation_values,
                         }
-                        db_session.add(
-                            Observation(
-                                source_session_id=session_id,
-                                source_sequence=sequence,
-                                raw_payload=row["raw_payload"],
-                                **observation_values,
-                            )
-                        )
+                    )
                     buffer_row = {key: value for key, value in row.items() if key != "raw_payload"}
                     self.buffers[row["station"]].append(buffer_row)
 
+                await db_session.execute(
+                    _insert_ignore_conflicts(
+                        Observation,
+                        observation_rows,
+                        dialect_name=self.database.engine.dialect.name,
+                        conflict_columns=["source_session_id", "source_sequence", "station"],
+                    )
+                )
+
                 await self._resolve_actuals(db_session, normalized_rows)
 
-                await db_session.flush()
-                forecast_stations = list(self.buffers)
-                stored_forecasts = set(
-                    (
-                        await db_session.scalars(
-                            select(Forecast.station).where(
-                                Forecast.source_session_id == session_id,
-                                Forecast.source_sequence == sequence,
-                                Forecast.station.in_(forecast_stations),
-                                Forecast.model_version == self.model.model_version,
-                            )
-                        )
-                    ).all()
-                )
+                forecast_rows = []
                 for station, buffer in self.buffers.items():
                     feature = build_latest_feature(
                         pd.DataFrame(buffer),
@@ -212,9 +216,29 @@ class RealtimeState:
                         horizon_hours=self.settings.forecast_horizon,
                         model_version=self.model.model_version,
                     )
-                    if station not in stored_forecasts:
-                        db_session.add(forecast)
+                    forecast_rows.append(
+                        {
+                            column.name: getattr(forecast, column.name)
+                            for column in Forecast.__table__.columns
+                            if column.name != "id" and getattr(forecast, column.name) is not None
+                        }
+                    )
                     self.latest_by_station[station] = self._forecast_to_dict(forecast)
+
+                if forecast_rows:
+                    await db_session.execute(
+                        _insert_ignore_conflicts(
+                            Forecast,
+                            forecast_rows,
+                            dialect_name=self.database.engine.dialect.name,
+                            conflict_columns=[
+                                "source_session_id",
+                                "source_sequence",
+                                "station",
+                                "model_version",
+                            ],
+                        )
+                    )
 
                 checkpoint = await db_session.get(ConsumerCheckpoint, 1)
                 if checkpoint is None:
@@ -306,9 +330,12 @@ class RealtimeState:
 
     @staticmethod
     def _observation_to_row(item: Observation) -> dict:
+        source_datetime = item.source_datetime
+        if source_datetime.tzinfo is None:
+            source_datetime = source_datetime.replace(tzinfo=UTC)
         return {
             "station": item.station,
-            "source_datetime": item.source_datetime,
+            "source_datetime": source_datetime,
             **{column: getattr(item, column) for column in MEASUREMENT_COLUMNS},
             "wind_direction": item.wind_direction,
         }

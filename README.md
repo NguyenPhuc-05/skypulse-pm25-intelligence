@@ -8,6 +8,7 @@ SkyPulse dự báo PM2.5 trước một giờ cho 12 trạm Beijing bằng Rando
 - Split theo thời gian, baseline bắt buộc và metrics theo từng trạm.
 - Time-aware stacking tự xây thay vì truyền `TimeSeriesSplit` sai cách cho `StackingRegressor`.
 - PostgreSQL phục hồi buffer sau cold start, không phải chờ lại 24 giờ mô phỏng.
+- Ghi observation/forecast idempotent bằng `ON CONFLICT DO NOTHING`, an toàn khi Render rolling deploy chạy chồng hai instance.
 - Dự báo có dải tham chiếu ± RMSE trên test set, đối chiếu actual và theo dõi sai số gần nhất.
 - Dashboard Sky–Emerald Aurora, responsive và có Identity SSO.
 

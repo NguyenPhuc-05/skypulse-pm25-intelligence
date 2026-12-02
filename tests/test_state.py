@@ -4,10 +4,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from sqlalchemy import func, select
 
 from forecast_app.config import Settings
 from forecast_app.db import Database
 from forecast_app.model_service import ModelService
+from forecast_app.models import Forecast, Observation
 from forecast_app.state import RealtimeState
 
 
@@ -93,4 +95,54 @@ async def test_event_without_valid_observations_is_ignored(tmp_path: Path):
     assert await state.process_event({"sequence": 1, "observations": [None, "invalid"]}) is False
     assert state.source_session_id is None
     assert state.status()["station_count"] == 0
+    await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_rolling_deploy_duplicate_is_idempotent(tmp_path: Path):
+    settings = Settings(
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'rolling.db'}",
+        enable_consumer=False,
+        allow_model_fallback=True,
+        buffer_hours=48,
+    )
+    database = Database(settings.database_url)
+    await database.create_schema()
+    model = ModelService(
+        Path("missing.joblib"),
+        Path("missing-features.json"),
+        Path("missing-metrics.json"),
+        "test-v1",
+        allow_fallback=True,
+    )
+    old_instance = RealtimeState(database, model, settings)
+    start = datetime.now(UTC) - timedelta(hours=25)
+    for sequence in range(25):
+        assert await old_instance.process_event(event(sequence, start + timedelta(hours=sequence)))
+
+    new_instance = RealtimeState(database, model, settings)
+    await new_instance.restore()
+    duplicate_event = event(25, start + timedelta(hours=25))
+    results = [
+        await old_instance.process_event(duplicate_event),
+        await new_instance.process_event(duplicate_event),
+    ]
+
+    assert results == [True, True]
+    async with database.sessions() as session:
+        observation_count = await session.scalar(
+            select(func.count()).select_from(Observation).where(
+                Observation.source_session_id == "session-a",
+                Observation.source_sequence == 25,
+            )
+        )
+        forecast_count = await session.scalar(
+            select(func.count()).select_from(Forecast).where(
+                Forecast.source_session_id == "session-a",
+                Forecast.source_sequence == 25,
+                Forecast.model_version == "test-v1",
+            )
+        )
+    assert observation_count == 1
+    assert forecast_count == 1
     await database.dispose()

@@ -15,6 +15,7 @@
 
 - [x] SSO contract accepts `project-three-api` and rejects a wrong audience.
 - [x] Observation backfill, duplicate and session-switch flows are covered locally.
+- [x] Rolling-deploy duplicate writes are idempotent across stale service instances.
 - [x] Persistence restore recovers at least 24 hours of buffer after restart.
 - [x] Health distinguishes model, database, source and warm-up states.
 - [x] Dashboard was visually checked at mobile and desktop widths.

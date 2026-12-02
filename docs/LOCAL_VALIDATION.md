@@ -21,7 +21,7 @@ Validated on 2026-12-02 during the local and GitHub CI review.
 
 ## Platform checks
 
-- 16/16 automated tests passed from `D:\\Du_an_3_Hmnc`.
+- 17/17 automated tests passed from `D:\\Du_an_3_Hmnc`.
 - Ruff and Python bytecode compilation passed.
 - Realtime local simulator streamed 12 stations; health reached `status=ok`, `consumer_status=streaming`, and 12 ready buffers.
 - Protected forecast API returned 12 forecasts from the trained artifact.
@@ -38,5 +38,6 @@ Validated on 2026-12-02 during the local and GitHub CI review.
 - Simulator health reported `status=ok`, one active session and 12 stations.
 - Identity Service was updated by merging `project-three-api` and the SkyPulse origin into the existing allowlists; all unrelated variables and secrets were preserved.
 - A production login-contract check from the SkyPulse origin reached Identity and returned the expected invalid-credentials response for a synthetic account. This confirms the client ID and CORS path without creating a user or using real credentials.
-- Identity, SkyPulse API and simulator had no error-level Render logs after deployment. Active DA1/DA2 API services remained unsuspended and had no error-level logs.
+- Initial Identity, SkyPulse API and simulator smoke checks had no error-level Render logs. Active DA1/DA2 API services remained unsuspended and had no error-level logs.
+- A rolling-deploy duplicate race found during the final documentation deploy was removed with atomic conflict-safe inserts for observations and forecasts. The regression test simulates a stale second instance and verifies exactly one row per unique event/model key.
 - PostgreSQL remains private-only. The current Render Free database is scheduled to expire on 2027-01-01 unless upgraded or migrated.
