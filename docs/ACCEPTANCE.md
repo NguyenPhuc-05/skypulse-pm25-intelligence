@@ -20,5 +20,5 @@
 - [x] Dashboard was visually checked at mobile and desktop widths.
 - [x] No secrets or raw data are configured for commit.
 - [x] Local test suite passes from the final handoff directory.
-- [ ] GitHub Actions passes on the new repository.
+- [x] GitHub Actions passes on the new repository.
 - [ ] Deployed Render smoke tests pass.

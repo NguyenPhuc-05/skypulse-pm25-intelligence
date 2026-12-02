@@ -1,6 +1,6 @@
 # Local validation report
 
-Validated on 2026-12-02 before creating any GitHub or Render resource.
+Validated on 2026-12-02 during the local and GitHub CI review.
 
 ## Data and model
 
@@ -34,4 +34,5 @@ Validated on 2026-12-02 before creating any GitHub or Render resource.
 - Git repository `NguyenPhuc-05/skypulse-pm25-intelligence` was created and the `phuc` branch was pushed.
 - Render accepted the Blueprint plan for two Free web services and one Free PostgreSQL database in Singapore. The plan has not been applied yet.
 - No Render service, database, paid plan, or Identity configuration has been created or modified at this gate.
-- Next gate: explicitly approve the reviewed Render Blueprint plan, then verify CI and production smoke tests.
+- GitHub Actions passed on commit `39e2298`.
+- Next gate: explicitly approve the reviewed Render Blueprint plan, then run production smoke tests.
