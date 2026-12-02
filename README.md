@@ -38,15 +38,95 @@ SkyPulse dự báo PM2.5 trước một giờ cho 12 trạm Bắc Kinh. Kiến t
 ## Cấu trúc
 
 ```text
-forecast_app/       FastAPI, consumer, client HTTP, DB, SSO, UI
-model_service/      Model API, feature builder và nạp artifact
-training/           download, chuẩn bị dữ liệu, train và evaluate
-scripts/            simulator local và dữ liệu tổng hợp
-tests/              leakage, feature parity, auth, state và API
-docs/               kiến trúc và checklist nghiệm thu
-artifacts/          model + feature schema + metrics (sinh khi train)
-data/               dữ liệu raw/processed (không commit)
-render.yaml         Blueprint production cho API, simulator và PostgreSQL
+Du_an_3_Hmnc/
+├── .github/
+│   └── workflows/
+│       └── ci.yml                          # Workflow CI kiểm tra lint, compile và pytest
+├── artifacts/                              # Artifact mô hình và báo cáo đánh giá (sinh khi train)
+│   ├── .gitkeep
+│   ├── benchmark.json                      # Kết quả benchmark tốc độ suy luận
+│   ├── conformal.json                      # Tham số hiệu chuẩn khoảng dự báo split conformal
+│   ├── error_analysis.json                 # Báo cáo phân tích sai số theo mức ô nhiễm, giờ, hướng gió
+│   ├── feature_columns.json                # Danh sách và thứ tự cột đặc trưng của mô hình
+│   ├── metrics.json                        # Chỉ số đánh giá tổng hợp và theo từng trạm
+│   └── model.joblib                        # Mô hình dự báo PM2.5 đã huấn luyện
+├── data/                                   # Dữ liệu raw/processed (không commit)
+│   ├── .gitkeep
+│   ├── raw/                                # Dữ liệu gốc tải từ nguồn Bắc Kinh
+│   └── processed/                          # Dữ liệu đã xử lý (observations.parquet, training_features.parquet)
+├── docs/                                   # Tài liệu kiến trúc và kiểm thử
+│   ├── ACCEPTANCE.md                       # Checklist nghiệm thu hệ thống
+│   ├── ARCHITECTURE.md                     # Tài liệu kiến trúc tách dịch vụ
+│   └── LOCAL_VALIDATION.md                 # Báo cáo smoke test và xác minh local/production
+├── forecast_app/                           # Dịch vụ Dashboard & Backend FastAPI
+│   ├── static/
+│   │   ├── dashboard.js                    # Logic giao diện tương tác, bản đồ, biểu đồ và phát lại
+│   │   ├── favicon.svg                     # Biểu tượng ứng dụng
+│   │   └── styles.css                      # Giao diện Sky–Emerald Aurora và responsive
+│   ├── templates/
+│   │   └── dashboard.html                  # Trang HTML chính của dashboard
+│   ├── __init__.py
+│   ├── auth.py                             # Xác thực JWT (aud=project-three-api) và kiểm tra với Identity Service
+│   ├── config.py                           # Cấu hình biến môi trường cho dashboard backend
+│   ├── consumer.py                         # Consumer WebSocket/HTTP nhận dữ liệu quan trắc từ DA3-0
+│   ├── db.py                               # Kết nối PostgreSQL và ghi dữ liệu idempotent
+│   ├── main.py                             # Khởi tạo FastAPI, lifecycle và các API endpoint của dashboard
+│   ├── model_client.py                     # HTTP client gọi Model API (POST /api/v1/forecast)
+│   ├── models.py                           # Định nghĩa bảng SQLAlchemy cho quan trắc và dự báo
+│   ├── pca.py                              # Tính toán PCA trên cửa sổ đặc trưng cho tab trực quan hóa
+│   ├── schemas.py                          # Schema Pydantic cho request/response của dashboard API
+│   ├── state.py                            # Bộ đệm trạng thái realtime và phục hồi buffer từ DB
+│   └── stations.py                         # Danh sách và tọa độ 12 trạm quan trắc Bắc Kinh
+├── model_service/                          # Dịch vụ Model API độc lập
+│   ├── __init__.py
+│   ├── auth.py                             # Kiểm tra X-API-Key cho endpoint dự báo nội bộ
+│   ├── config.py                           # Cấu hình đường dẫn artifact và khóa API cho Model Service
+│   ├── conformal.py                        # Tính khoảng dự báo (split conformal / ± RMSE)
+│   ├── features.py                         # Feature contract dùng chung cho training và realtime
+│   ├── main.py                             # FastAPI app cho Model API (/health, /api/v1/forecast, ...)
+│   ├── model_service.py                    # Nạp artifact và thực thi suy luận mô hình
+│   ├── schemas.py                          # Schema Pydantic cho đầu vào/ra của Model API
+│   ├── spatial.py                          # Tính toán đặc trưng không gian và lân cận giữa các trạm
+│   └── stations.py                         # Tọa độ và metadata 12 trạm cho tính toán không gian
+├── scripts/                                # Script hỗ trợ local và kiểm thử
+│   ├── benchmark_model.py                  # Đo hiệu năng suy luận của model artifact
+│   ├── generate_synthetic_data.py          # Sinh dữ liệu tổng hợp phục vụ test/demo
+│   ├── local_observation_simulator.py      # Simulator nguồn quan trắc DA3-0 chạy local
+│   └── smoke_dashboard.cjs                 # Smoke test giao diện dashboard bằng Playwright
+├── tests/                                  # Bộ kiểm thử tự động (pytest)
+│   ├── conftest.py                         # Fixture dùng chung cho test suite
+│   ├── test_api.py                         # Kiểm thử các endpoint của dashboard API
+│   ├── test_auth.py                        # Kiểm thử xác thực JWT và X-API-Key
+│   ├── test_config.py                      # Kiểm thử nạp và validate cấu hình
+│   ├── test_features.py                    # Kiểm thử feature parity và chống rò rỉ dữ liệu
+│   ├── test_model_api.py                   # Kiểm thử các endpoint của Model API
+│   ├── test_model_service.py               # Kiểm thử logic nạp model và dự báo
+│   ├── test_pca.py                         # Kiểm thử tính toán PCA
+│   └── test_state.py                       # Kiểm thử buffer trạng thái và phục hồi dữ liệu
+├── training/                               # Pipeline huấn luyện và đánh giá mô hình
+│   ├── __init__.py
+│   ├── ablation.py                         # Thử nghiệm ablation đặc trưng gió và không gian
+│   ├── calibrate.py                        # Hiệu chuẩn khoảng dự báo trên tập validation
+│   ├── compare_test.py                     # So sánh các mô hình trên tập test
+│   ├── download_data.py                    # Tải bộ dữ liệu chất lượng không khí Bắc Kinh
+│   ├── error_analysis.py                   # Phân tích sai số chi tiết trên tập test
+│   ├── evaluate.py                         # Đánh giá mô hình và xuất metrics.json
+│   ├── prepare_training_data.py            # Tiền xử lý và tạo tập đặc trưng huấn luyện
+│   ├── stacking.py                         # Cài đặt time-aware stacking regressor
+│   └── train_models.py                     # Huấn luyện, chọn mô hình theo validation và lưu artifact
+├── .env.example                            # Mẫu biến môi trường cho chạy local
+├── .gitattributes                          # Quy tắc chuẩn hóa line-ending Git
+├── .gitignore                              # Danh sách file/thư mục bỏ qua khi commit
+├── .python-version                         # Phiên bản Python của dự án (3.12)
+├── compose.yaml                            # Docker Compose chạy PostgreSQL local
+├── Procfile                                # Lệnh khởi chạy tiến trình trên môi trường deploy
+├── pyproject.toml                          # Cấu hình dự án Python, ruff và pytest
+├── README.md                               # Tài liệu tổng quan và hướng dẫn sử dụng
+├── render.yaml                             # Blueprint production trên Render (API, Simulator, PostgreSQL)
+├── requirements-dev.txt                    # Thư viện phát triển và kiểm thử
+├── requirements-model.txt                  # Thư viện tối thiểu cho Model API
+├── requirements-simulator.txt              # Thư viện tối thiểu cho Simulator
+└── requirements.txt                        # Thư viện runtime cho Dashboard Backend
 ```
 
 ## Chạy local
