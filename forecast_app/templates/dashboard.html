@@ -29,6 +29,7 @@
       <a class="active" href="#overview">Tổng quan</a>
       <a href="#stations">Trạm đo</a>
       <a href="#model">Mô hình</a>
+      <a href="#pca">PCA 3D</a>
       <a href="#board">Bảng trực tuyến</a>
       <a href="#profile" id="profileLink" hidden>Hồ sơ</a>
       <a href="#admin" id="adminLink" hidden>Quản trị</a>
@@ -149,6 +150,20 @@
         <article class="model-card"><span class="model-number">03</span><small>KIỂM SOÁT LEAKAGE</small><h3>Time-aware split</h3><p>Lag và rolling luôn shift trước khi tính; test set chỉ được mở một lần sau khi chốt model.</p></article>
         <article class="model-card metric-card"><span class="model-number">04</span><small>TEST RMSE</small><h3 id="modelRmse">--</h3><p>µg/m³ · cập nhật theo artifact huấn luyện hiện hành.</p></article>
       </div>
+    </section>
+    <section class="workspace-panel" id="pca" data-screen="pca" hidden>
+      <header class="panel-hero panel-hero-split">
+        <div><h1>Không gian PCA</h1><p>So sánh các cửa sổ PM2.5 theo trạm. Mỗi điểm đại diện cho một thời điểm cùng lịch sử 24 giờ trước đó.</p></div>
+        <button id="pcaRefresh" type="button">Lấy dữ liệu mới</button>
+      </header>
+      <div class="panel-controls">
+        <label>Trạm <select id="pcaStation"><option value="">Tất cả trạm</option></select></label>
+        <label>Góc nhìn <select id="pcaView"><option value="3d">PCA 3D</option><option value="2d">PC1 × PC2</option></select></label>
+      </div>
+      <p id="pcaStatus" role="status"></p>
+      <dl class="panel-grid" id="pcaVariance"></dl>
+      <div id="pcaPlot" aria-label="Biểu đồ điểm PCA theo trạm"></div>
+      <p>PCA chuẩn hóa PM2.5 hiện tại và các độ trễ 1, 2, 3, 6, 12, 24 giờ. Ba thành phần dùng để khám phá dữ liệu và không thay đổi mô hình dự báo.</p>
     </section>
     <section class="live-board" id="board" data-screen="board" hidden>
       <h1>Bảng PM2.5 trực tuyến</h1>

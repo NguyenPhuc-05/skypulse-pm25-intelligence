@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -16,6 +17,7 @@ from forecast_app.config import Settings, get_settings
 from forecast_app.consumer import consume_forever
 from forecast_app.db import Database
 from forecast_app.model_service import ModelService
+from forecast_app.pca import project_windows
 from forecast_app.schemas import DashboardConfig, ForecastResponse, HealthResponse
 from forecast_app.state import RealtimeState
 
@@ -153,6 +155,18 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         _user: dict = Depends(get_current_user),
     ):
         return _state(request).status()
+
+    @app.get("/api/v1/pca")
+    async def pca_projection(
+        request: Request,
+        _user: dict = Depends(get_current_user),
+    ):
+        runtime = _state(request)
+        async with runtime.lock:
+            snapshot = {station: tuple(rows) for station, rows in runtime.buffers.items()}
+            sequence = runtime.last_sequence
+        result = await run_in_threadpool(project_windows, snapshot)
+        return {**result, "source_sequence": sequence}
 
     @app.get("/api/v1/profile")
     async def profile(user: dict = Depends(get_current_user)):

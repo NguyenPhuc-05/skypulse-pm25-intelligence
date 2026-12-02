@@ -15,6 +15,8 @@ const state = {
   refreshing: false,
   boardPaused: false,
   boardValues: new Map(),
+  pca: null,
+  pcaRequest: null,
 };
 
 document.addEventListener('DOMContentLoaded', bootstrap);
@@ -51,6 +53,9 @@ function bindEvents() {
     });
   });
   ui('boardSort').addEventListener('change', renderBoard);
+  ui('pcaRefresh').addEventListener('click', () => void loadPca());
+  ui('pcaStation').addEventListener('change', () => void renderPca());
+  ui('pcaView').addEventListener('change', () => void renderPca());
   ui('boardPause').addEventListener('click', () => {
     state.boardPaused = !state.boardPaused;
     ui('boardPause').setAttribute('aria-pressed', String(state.boardPaused));
@@ -166,6 +171,111 @@ function updateNavigation(resetScroll = false) {
   if (changed && screen === 'admin') void loadAdmin();
   if (changed && screen === 'stations') void loadHistory();
   if (changed && screen === 'board') renderBoard();
+  if (screen === 'pca') {
+    if (!state.pca) void loadPca();
+    else if (changed) void renderPca();
+  }
+}
+
+let plotlyScript;
+function getPlotly() {
+  if (window.Plotly) return Promise.resolve(window.Plotly);
+  plotlyScript ??= new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://cdn.plot.ly/plotly-2.35.2.min.js';
+    script.onload = () => resolve(window.Plotly);
+    script.onerror = () => {
+      script.remove();
+      reject(new Error('Không tải được thư viện biểu đồ. Hãy thử làm mới.'));
+    };
+    document.head.append(script);
+  }).catch((error) => {
+    plotlyScript = null;
+    throw error;
+  });
+  return plotlyScript;
+}
+
+async function loadPca() {
+  const token = state.token;
+  if (!token) {
+    ui('pcaStatus').textContent = 'Đăng nhập để xem không gian PCA.';
+    return;
+  }
+  if (state.pcaRequest) return;
+  const request = fetchJSON('/api/v1/pca');
+  state.pcaRequest = request;
+  ui('pcaRefresh').disabled = true;
+  ui('pcaStatus').textContent = 'Đang tính các thành phần chính…';
+  try {
+    const result = await request;
+    if (token !== state.token) return;
+    state.pca = result;
+    const select = ui('pcaStation');
+    const selected = select.value;
+    const stations = [...new Set(result.points.map((point) => point.station))];
+    select.replaceChildren(new Option('Tất cả trạm', ''), ...stations.map((station) => new Option(station)));
+    if (stations.includes(selected)) select.value = selected;
+    await renderPca();
+  } catch (error) {
+    if (token === state.token) ui('pcaStatus').textContent = error.message;
+  } finally {
+    if (state.pcaRequest === request) {
+      state.pcaRequest = null;
+      ui('pcaRefresh').disabled = false;
+    }
+  }
+}
+
+async function renderPca() {
+  const result = state.pca;
+  if (!result || ui('workspace').dataset.activeScreen !== 'pca') return;
+  const plot = ui('pcaPlot');
+  ui('pcaVariance').replaceChildren(...result.explained_variance.map((ratio, index) =>
+    metricCard(`PC${index + 1} · Phương sai giải thích`, `${formatNumber(ratio * 100)}%`)));
+  if (!result.points.length) {
+    window.Plotly?.purge(plot);
+    ui('pcaStatus').textContent = 'Chưa đủ cửa sổ liên tiếp có biến thiên PM2.5. Hãy thử lại khi dữ liệu đã tích lũy.';
+    return;
+  }
+  try {
+    const Plotly = await getPlotly();
+    if (result !== state.pca || ui('workspace').dataset.activeScreen !== 'pca') return;
+    const selected = ui('pcaStation').value;
+    const is3d = ui('pcaView').value === '3d';
+    const groups = Map.groupBy(result.points.filter((point) => !selected || point.station === selected),
+      (point) => point.station);
+    const traces = Array.from(groups, ([station, points]) => ({
+      type: is3d ? 'scatter3d' : 'scatter',
+      mode: 'markers',
+      name: station,
+      x: points.map((point) => point.components[0]),
+      y: points.map((point) => point.components[1]),
+      ...(is3d && { z: points.map((point) => point.components[2]) }),
+      marker: { size: is3d ? 4 : 7, opacity: .8 },
+      customdata: points.map((point) => [
+        formatNumber(point.pm25),
+        new Date(point.source_datetime).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
+      ]),
+      hovertemplate: 'PM2.5 %{customdata[0]} µg/m³<br>%{customdata[1]} (UTC+7)<extra>%{fullData.name}</extra>',
+    }));
+    const axes = ['PC1', 'PC2', 'PC3'].map((label, i) => ({ title: `${label} (${formatNumber(result.explained_variance[i] * 100)}%)`, gridcolor: '#d5e9ec' }));
+    await Plotly.react(plot, traces, {
+      ...(is3d ? { scene: { xaxis: axes[0], yaxis: axes[1], zaxis: axes[2], aspectmode: 'cube' } }
+        : { xaxis: axes[0], yaxis: axes[1] }),
+      margin: { t: 12, r: 15, b: 48, l: 48 },
+      font: { color: '#174754' },
+      paper_bgcolor: '#f6fcfb',
+      plot_bgcolor: '#f6fcfb',
+      legend: { orientation: 'h' },
+      uirevision: is3d ? 'space' : 'plane',
+    }, { responsive: true, displaylogo: false });
+    if (result !== state.pca) return;
+    const count = traces.reduce((total, trace) => total + trace.x.length, 0);
+    ui('pcaStatus').textContent = `${count} cửa sổ · Gói ${result.source_sequence ?? '—'} · ${is3d ? 'Kéo để xoay biểu đồ' : 'Di chuột lên điểm để xem số đo'}`;
+  } catch (error) {
+    if (result === state.pca) ui('pcaStatus').textContent = error.message;
+  }
 }
 
 function metricCard(label, value) {
@@ -209,6 +319,13 @@ function clearSession() {
   state.token = null;
   state.user = null;
   state.boardValues.clear();
+  state.pca = null;
+  state.pcaRequest = null;
+  ui('pcaRefresh').disabled = false;
+  ui('pcaVariance').replaceChildren();
+  ui('pcaStation').replaceChildren(new Option('Tất cả trạm', ''));
+  ui('pcaStatus').textContent = 'Đăng nhập để xem không gian PCA.';
+  window.Plotly?.purge(ui('pcaPlot'));
   ui('profileInitial').textContent = '?';
   for (const id of ['profileLink', 'adminLink']) ui(id).hidden = true;
   for (const id of ['profileEmail', 'profileRole', 'profileId', 'adminDetails', 'adminStations', 'adminMessage', 'boardRows', 'boardSummary']) ui(id).replaceChildren();

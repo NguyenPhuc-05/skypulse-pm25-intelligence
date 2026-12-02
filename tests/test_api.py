@@ -43,6 +43,8 @@ async def test_health_and_protected_api(tmp_path: Path, jwt_secret: str):
                 headers={"Authorization": f"Bearer {token}"},
             )
             headers = {"Authorization": f"Bearer {token}"}
+            assert (await client.get("/api/v1/pca")).status_code == 401
+            assert (await client.get("/api/v1/pca", headers=headers)).json()["points"] == []
             assert (await client.get("/api/v1/profile", headers=headers)).json()["id"] == "7"
             assert (await client.get("/api/v1/admin/overview")).status_code == 401
             assert (await client.get("/api/v1/admin/overview", headers=headers)).status_code == 403
