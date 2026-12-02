@@ -1,8 +1,8 @@
 {
-  "artifact_mb": 13.08,
-  "rss_before_load_mb": 155.19,
-  "rss_after_load_mb": 271.86,
-  "model_rss_delta_mb": 116.67,
-  "batch_12_latency_ms": 624.91,
+  "artifact_mb": 12.99,
+  "rss_before_load_mb": 164.53,
+  "rss_after_load_mb": 281.34,
+  "model_rss_delta_mb": 116.81,
+  "batch_12_latency_ms": 143.25,
   "fits_render_free_512mb": true
 }

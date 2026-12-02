@@ -604,6 +604,12 @@ function renderChart(rows, observations = []) {
 
 function renderModel() {
   const model = state.model || {};
+  const interval = model.error_band;
+  const band = interval?.method === 'split_conformal'
+    ? `Khoảng dự báo ${formatNumber(interval.target_coverage * 100)}% · phủ ${formatNumber(interval.test_coverage * 100)}% trên test`
+    : 'Dải tham chiếu ± RMSE test';
+  ui('intervalLabel').textContent = band;
+  ui('chartBand').textContent = band;
   ui('modelVersion').textContent = model.model_version || '--';
   ui('modelName').textContent = model.model_name || 'Ensemble Learning';
   ui('featureCount').textContent = model.feature_count ?? '--';

@@ -5,7 +5,13 @@ from pathlib import Path
 
 import numpy as np
 
+from model_service.conformal import cutoff
 from model_service.model_service import ModelService
+
+
+def test_conformal_quantile_achieves_nominal_coverage_on_ordered_fixture():
+    errors = np.arange(1.0, 101.0)
+    assert np.mean(errors <= cutoff(errors)) == 0.81
 
 
 class ConstantModel:

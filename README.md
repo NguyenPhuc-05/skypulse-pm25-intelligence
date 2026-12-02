@@ -110,6 +110,15 @@ Cùng split theo thời gian, cùng cấu hình Random Forest. Mô hình kết h
 
 RMSE validation giảm từ 17,08 xuống 16,18 µg/m³. Báo cáo từng trạm nằm trong `artifacts/metrics.json`. Tọa độ lấy từ [bảng 1 của nghiên cứu dữ liệu Bắc Kinh](https://www.mdpi.com/2071-1050/14/9/5104).
 
+## Khoảng dự báo
+
+Calibration dùng residual trên phần cuối validation. Model được fit trên train, và khoảng được đo trên tập test riêng. Nhóm ít mẫu dùng ngưỡng của trạm hoặc toàn mạng. Các số dưới đây là đo thực nghiệm trên tập test, không phải cam kết độ phủ cho từng giờ.
+
+| Khoảng | Độ phủ test | Độ rộng trung bình | RMSE test |
+| --- | ---: | ---: | ---: |
+| Dải ± RMSE của bản gió và không gian | 87,45% | 37,77 µg/m³ | 20,10 µg/m³ |
+| Split conformal (mục tiêu 80%) | 79,71% | 27,94 µg/m³ | 20,12 µg/m³ |
+
 ## Kiểm thử
 
 ```powershell

@@ -98,7 +98,7 @@
         <article class="kpi-card">
           <div class="kpi-top"><span>Dự báo sau 1 giờ</span><span class="trend-chip" id="forecastTrend">--</span></div>
           <div class="kpi-value"><strong id="predictedPm25">--</strong><span>µg/m³</span></div>
-          <p>Dải tham chiếu ± RMSE test: <b id="predictionInterval">--</b></p>
+          <p><span id="intervalLabel">Khoảng dự báo</span> <b id="predictionInterval">--</b></p>
         </article>
         <article class="kpi-card">
           <div class="kpi-top"><span>Sai số gần nhất</span><span class="trend-chip calm">MAE</span></div>
@@ -116,7 +116,7 @@
         <article class="panel chart-panel">
           <div class="panel-heading">
             <div><small>DÒNG THỜI GIAN</small><h3>Quan trắc và dự báo</h3></div>
-            <div class="chart-legend"><span class="legend-observed">Quan trắc</span><span class="legend-forecast">Dự báo</span><span class="legend-band">Dải ± RMSE test</span></div>
+            <div class="chart-legend"><span class="legend-observed">Quan trắc</span><span class="legend-forecast">Dự báo</span><span class="legend-band" id="chartBand">Khoảng dự báo</span></div>
           </div>
           <div class="chart-wrap"><canvas id="forecastChart" aria-label="Biểu đồ quan trắc và dự báo PM2.5"></canvas></div>
         </article>
