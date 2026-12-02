@@ -96,6 +96,19 @@ Mở `http://127.0.0.1:8100`.
 
 `--fast` dùng để smoke test. `--include-stacking` bật rolling-origin stacking và sẽ tốn nhiều RAM/thời gian hơn.
 
+## So sánh các mô hình gốc trên tập test
+
+Mô hình gốc được chọn theo validation. Bảng test chỉ dùng để báo cáo và không đổi quyết định đó.
+
+| Mô hình | MAE | RMSE | R² |
+| --- | ---: | ---: | ---: |
+| Persistence | 18.9596 | 36.3741 | 0.8651 |
+| Random Forest | 10.6859 | 21.0908 | 0.9546 |
+| Extra Trees | 10.7643 | 21.2213 | 0.9541 |
+| HistGradientBoosting | 10.9244 | 21.5528 | 0.9526 |
+| Voting | 10.5764 | 20.9136 | 0.9554 |
+| Stacking theo thời gian | 10.7886 | 21.4089 | 0.9533 |
+
 ## Đặc trưng gió và không gian
 
 Cùng split theo thời gian, cùng cấu hình Random Forest. Mô hình kết hợp thắng theo RMSE validation. MAE và RMSE có đơn vị µg/m³.
