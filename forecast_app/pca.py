@@ -1,8 +1,6 @@
 from datetime import timedelta
 
 import numpy as np
-from sklearn.decomposition import PCA
-from sklearn.preprocessing import StandardScaler
 
 from model_service.features import LAGS
 
@@ -31,12 +29,17 @@ def project_windows(buffers: dict[str, tuple[dict, ...]]) -> dict:
     }
     if len(rows) < 4:
         return result
-    matrix = StandardScaler().fit_transform(rows)
-    if not np.any(matrix):
+    matrix = np.asarray(rows)
+    scale = matrix.std(axis=0)
+    if not np.any(scale):
         return result
-    pca = PCA(n_components=3, svd_solver="full")
-    coordinates = pca.fit_transform(matrix)
-    result["explained_variance"] = pca.explained_variance_ratio_.tolist()
+    matrix = (matrix - matrix.mean(axis=0)) / np.where(scale > 0, scale, 1)
+    _, singular_values, axes = np.linalg.svd(matrix, full_matrices=False)
+    strongest = np.argmax(np.abs(axes), axis=1)
+    signs = np.sign(axes[np.arange(len(axes)), strongest])
+    coordinates = matrix @ (axes[:3] * signs[:3, None]).T
+    energy = singular_values**2
+    result["explained_variance"] = (energy[:3] / energy.sum()).tolist()
     result["points"] = [
         {**point, "components": scores.tolist()}
         for point, scores in zip(points, coordinates, strict=True)

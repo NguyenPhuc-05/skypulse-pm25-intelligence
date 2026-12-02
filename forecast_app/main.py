@@ -21,7 +21,6 @@ from forecast_app.model_client import ModelClient
 from forecast_app.pca import project_windows
 from forecast_app.schemas import DashboardConfig, ForecastResponse, HealthResponse
 from forecast_app.state import RealtimeState
-from model_service.model_service import ModelService
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(PACKAGE_DIR / "templates"))
@@ -46,6 +45,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
                 settings.model_api_retries,
             )
         else:
+            from model_service.model_service import ModelService
+
             model = ModelService(
                 settings.model_path,
                 settings.feature_columns_path,

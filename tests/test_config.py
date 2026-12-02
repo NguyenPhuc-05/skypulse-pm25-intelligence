@@ -47,6 +47,8 @@ def test_production_accepts_postgres_https_and_strict_model_loading():
         jwt_secret=SecretStr("production-secret-that-is-longer-than-32-characters"),
         idp_api_url="https://identity.example.com",
         allow_model_fallback=False,
+        model_api_url="https://model.example.com",
+        model_api_key=SecretStr("test-only"),
     )
 
     assert settings.is_production is True
@@ -60,6 +62,8 @@ def test_production_accepts_remote_identity_verification_without_shared_secret()
         idp_api_url="https://identity.example.com",
         verify_tokens_with_identity=True,
         allow_model_fallback=False,
+        model_api_url="https://model.example.com",
+        model_api_key=SecretStr("test-only"),
     )
 
     assert settings.verify_tokens_with_identity is True

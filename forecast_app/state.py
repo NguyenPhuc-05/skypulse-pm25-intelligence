@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -17,7 +18,9 @@ from forecast_app.db import Database
 from forecast_app.model_client import ModelClient
 from forecast_app.models import ConsumerCheckpoint, Forecast, Observation, utcnow
 from model_service.features import MEASUREMENT_COLUMNS, build_latest_feature
-from model_service.model_service import ModelService
+
+if TYPE_CHECKING:
+    from model_service.model_service import ModelService
 
 logger = logging.getLogger(__name__)
 

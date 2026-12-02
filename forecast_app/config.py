@@ -84,8 +84,8 @@ class Settings(BaseSettings):
             errors.append("configure JWT_SECRET or enable VERIFY_TOKENS_WITH_IDENTITY")
         if not self.database_url.startswith(("postgres://", "postgresql://", "postgresql+asyncpg://")):
             errors.append("DATABASE_URL must use PostgreSQL")
-        if self.allow_model_fallback:
-            errors.append("ALLOW_MODEL_FALLBACK must be false")
+        if not self.model_api_url:
+            errors.append("MODEL_API_URL is required in production")
         if not self.idp_api_url.startswith("https://"):
             errors.append("IDP_API_URL must use HTTPS")
         if (
