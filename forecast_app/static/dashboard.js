@@ -53,6 +53,7 @@ function bindEvents() {
     });
   });
   ui('boardSort').addEventListener('change', renderBoard);
+  ui('errorAnalysisGroup').addEventListener('change', renderErrorAnalysis);
   ui('pcaRefresh').addEventListener('click', () => void loadPca());
   ui('pcaStation').addEventListener('change', () => void renderPca());
   ui('pcaView').addEventListener('change', () => void renderPca());
@@ -614,6 +615,28 @@ function renderModel() {
   ui('modelName').textContent = model.model_name || 'Ensemble Learning';
   ui('featureCount').textContent = model.feature_count ?? '--';
   ui('modelRmse').textContent = formatNumber(model.metrics?.test?.rmse);
+  renderErrorAnalysis();
+}
+
+function renderErrorAnalysis() {
+  const analysis = state.model?.error_analysis;
+  const high = analysis?.pollution?.['≥150'];
+  ui('errorAnalysisNote').textContent = high
+    ? `Ở mức PM2.5 từ 150 µg/m³, chênh lệch trung bình giữa dự báo và thực tế là ${formatNumber(high.bias)} µg/m³ (n=${high.count}).`
+    : 'Chưa có báo cáo phân tích lỗi cho phiên bản mô hình này.';
+  const selected = ui('errorAnalysisGroup').value;
+  const groups = Object.entries(analysis?.[selected] || {});
+  if (selected === 'pollution') {
+    const order = ['<35', '35–<75', '75–<150', '≥150'];
+    groups.sort(([left], [right]) => order.indexOf(left) - order.indexOf(right));
+  }
+  ui('errorAnalysisRows').replaceChildren(...groups.map(([label, score]) => {
+    const row = document.createElement('tr');
+    for (const value of [label, score.count, score.mae, score.rmse, score.bias, score.persistence_mae]) {
+      row.insertCell().textContent = typeof value === 'number' ? formatNumber(value) : value;
+    }
+    return row;
+  }));
 }
 
 function airLevel(value) {

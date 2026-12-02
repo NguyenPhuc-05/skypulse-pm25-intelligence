@@ -132,6 +132,10 @@ Calibration dùng residual trên phần cuối validation. Model được fit tr
 | Dải ± RMSE của bản gió và không gian | 87,45% | 37,77 µg/m³ | 20,10 µg/m³ |
 | Split conformal (mục tiêu 80%) | 79,71% | 27,94 µg/m³ | 20,12 µg/m³ |
 
+## Phân tích lỗi
+
+Ở 11.089 mẫu test có PM2.5 thực tế từ 150 µg/m³, MAE của mô hình là 19,17 µg/m³ so với 34,91 của persistence. Bias là −6,31 µg/m³, cho thấy mô hình vẫn có xu hướng dự báo thấp ở các đợt ô nhiễm cao. Tab Mô hình xem được phân nhóm theo mức ô nhiễm, giờ mô phỏng và hướng gió. Báo cáo đầy đủ nằm trong `artifacts/error_analysis.json`.
+
 ## Kiểm thử
 
 ```powershell

@@ -151,6 +151,19 @@
         <article class="model-card metric-card"><span class="model-number">04</span><small>TEST RMSE</small><h3 id="modelRmse">--</h3><p>µg/m³ · cập nhật theo artifact huấn luyện hiện hành.</p></article>
       </div>
     </section>
+    <section class="workspace-panel" data-screen="model" hidden>
+      <h2>Phân tích lỗi trên tập test</h2>
+      <p id="errorAnalysisNote">Đang tải báo cáo mô hình.</p>
+      <label>Nhóm phân tích <select id="errorAnalysisGroup">
+        <option value="pollution">Mức PM2.5 thực tế</option>
+        <option value="hour">Giờ dự báo tại Bắc Kinh</option>
+        <option value="wind">Hướng gió quan trắc</option>
+      </select></label>
+      <div class="table-scroll"><table class="station-health"><thead><tr>
+        <th scope="col">Nhóm</th><th scope="col">Số mẫu</th><th scope="col">MAE</th>
+        <th scope="col">RMSE</th><th scope="col">Bias</th><th scope="col">MAE persistence</th>
+      </tr></thead><tbody id="errorAnalysisRows"></tbody></table></div>
+    </section>
     <section class="workspace-panel" id="pca" data-screen="pca" hidden>
       <header class="panel-hero panel-hero-split">
         <div><h1>Không gian PCA</h1><p>So sánh các cửa sổ PM2.5 theo trạm. Mỗi điểm đại diện cho một thời điểm cùng lịch sử 24 giờ trước đó.</p></div>
