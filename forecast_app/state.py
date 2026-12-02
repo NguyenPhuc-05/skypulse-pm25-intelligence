@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
+from math import sqrt
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
@@ -382,6 +383,27 @@ class RealtimeState:
         async with self.database.sessions() as session:
             rows = (await session.scalars(query)).all()
         return [self._forecast_to_dict(item) for item in reversed(rows)]
+
+    async def accuracy(self, station: str | None, window: int = 24) -> dict:
+        query = select(Forecast).where(
+            Forecast.source_session_id == self.source_session_id,
+            Forecast.actual_pm25.is_not(None),
+        )
+        if station:
+            query = query.where(Forecast.station == station)
+        query = query.order_by(Forecast.source_sequence.desc(), Forecast.id.desc())
+        async with self.database.sessions() as session:
+            rows = (await session.scalars(query.limit(window))).all()
+        errors = [abs(row.actual_pm25 - row.predicted_pm25) for row in rows]
+        count = len(errors)
+        return {
+            "station": station,
+            "window": window,
+            "count": count,
+            "mae": sum(errors) / count if count else None,
+            "rmse": sqrt(sum(error**2 for error in errors) / count) if count else None,
+            "last_reconciled": self._forecast_to_dict(rows[0]) if rows else None,
+        }
 
     def latest_forecasts(self, station: str | None = None) -> list[dict]:
         if station:

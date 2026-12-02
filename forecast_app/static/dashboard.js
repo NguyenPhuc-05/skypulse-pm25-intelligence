@@ -67,6 +67,7 @@ function bindEvents() {
   document.querySelectorAll('.auth-tabs button').forEach((button) => button.addEventListener('click', () => setAuthMode(button.dataset.mode)));
   ui('stationSelect').addEventListener('change', async (event) => {
     state.station = event.target.value;
+    renderAccuracy();
     renderSelectedStation();
     if (ui('workspace').dataset.activeScreen === 'stations') await loadHistory();
   });
@@ -518,8 +519,6 @@ function renderSelectedStation() {
   ui('observedMeter').style.width = `${Math.min(100, (observed || 0) / 1.5)}%`;
   ui('forecastTrend').textContent = trendText(observed, predicted);
   ui('predictionInterval').textContent = forecast.lower_bound == null ? '--' : `${formatNumber(forecast.lower_bound)}–${formatNumber(forecast.upper_bound)} µg/m³`;
-  ui('latestError').textContent = formatNumber(forecast.absolute_error);
-  ui('errorNarrative').textContent = forecast.absolute_error == null ? 'Sẽ xuất hiện khi dự báo được đối chiếu.' : forecast.absolute_error < 10 ? 'Sai số gần nhất đang ở vùng rất tốt.' : 'Theo dõi thêm các dự báo kế tiếp để đánh giá ổn định.';
   const depth = state.status?.buffer_depths?.[state.station] || 0;
   ui('bufferDepth').textContent = depth;
   ui('bufferNarrative').textContent = depth >= 25 ? 'Cửa sổ feature đã đủ cho lag và rolling 24 giờ.' : `Còn ${Math.max(0, 25 - depth)} quan trắc để mô hình sẵn sàng.`;
@@ -547,10 +546,21 @@ async function loadHistory() {
   const { station, token } = state;
   if (!station || !token) return;
   try {
-    const payload = await fetchJSON(`/api/v1/history?station=${encodeURIComponent(station)}&limit=72`);
+    const [payload, accuracy] = await Promise.all([
+      fetchJSON(`/api/v1/history?station=${encodeURIComponent(station)}&limit=72`),
+      fetchJSON(`/api/v1/accuracy?station=${encodeURIComponent(station)}&window=24`),
+    ]);
     if (station !== state.station || token !== state.token || ui('workspace').dataset.activeScreen !== 'stations') return;
     renderChart(payload.history || []);
+    renderAccuracy(accuracy);
   } catch (error) { console.warn(error); }
+}
+
+function renderAccuracy(accuracy) {
+  ui('latestError').textContent = formatNumber(accuracy?.mae);
+  ui('errorNarrative').textContent = accuracy?.count
+    ? `MAE trên tối đa ${accuracy.window} dự báo gần nhất, n=${accuracy.count}.`
+    : 'Đang chờ dự báo được đối chiếu.';
 }
 
 function renderChart(rows) {

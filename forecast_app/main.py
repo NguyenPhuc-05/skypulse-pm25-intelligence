@@ -212,6 +212,15 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         runtime.pop("last_error", None)
         return runtime
 
+    @app.get("/api/v1/accuracy")
+    async def accuracy(
+        request: Request,
+        station: str | None = None,
+        window: int = Query(default=24, ge=1, le=500),
+        _user: dict = Depends(get_current_user),
+    ):
+        return await _state(request).accuracy(station or None, window)
+
     @app.get("/api/v1/history")
     async def forecast_history(
         request: Request,

@@ -64,6 +64,10 @@ async def test_duplicate_session_and_buffer_recovery(tmp_path: Path):
     for sequence in range(26):
         assert await state.process_event(event(sequence, start + timedelta(hours=sequence)))
     assert len(state.latest_forecasts()) == 1
+    accuracy = await state.accuracy("Dongsi", window=24)
+    assert accuracy["count"] > 0
+    assert accuracy["mae"] >= 0
+    assert accuracy["last_reconciled"]["actual_pm25"] is not None
 
     recovered = RealtimeState(database, model, settings)
     await recovered.restore()
