@@ -37,7 +37,9 @@ Random Forest remains the production model because it had the lowest validation 
 
 ## Platform checks
 
-- The current local cutover and dashboard fix suite passed all 23 tests before the spatial-feature experiment.
+- The final local suite passed 26 tests, Ruff and compile checks.
+- Edge headless passed the same-origin fixture smoke at 390 and 1440 px, including warm-up, gauge, map, replay, station navigation, rolling MAE and horizontal overflow.
+- Final conformal artifact: 12.99 MiB, 281.34 MiB RSS after load in the benchmark process, 143.25 ms for a batch of 12. Resource values vary with host load and should be confirmed on Render.
 - Ruff and Python bytecode compilation passed.
 - Realtime local simulator streamed 12 stations; health reached `status=ok`, `consumer_status=streaming`, and 12 ready buffers.
 - Protected forecast API returned 12 forecasts from the trained artifact.

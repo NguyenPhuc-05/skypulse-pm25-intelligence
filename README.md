@@ -148,6 +148,11 @@ Calibration dùng residual trên phần cuối validation. Model được fit tr
 
 - Public: `/`, `/health`, `/api/v1/config`, `/docs`
 - JWT: `/api/v1/model`, `/api/v1/status`, `/api/v1/observations/latest`, `/api/v1/forecasts/latest`, `/api/v1/forecasts/{station}`, `/api/v1/history`, `/api/v1/accuracy`, `/api/v1/pca`
+- JWT: `/api/v1/stations` trả tọa độ và `/api/v1/replay?hours=24` trả chuỗi của phiên đang phát.
+
+Bản đồ có lớp nội suy PM2.5, mũi tên gió và phát lại 1×, 2×, 4×. Ma trận giữ số đo trên từng ô để đọc được khi không phân biệt màu. Khi khởi động, giao diện hiển thị số giờ đã tích lũy. Tổng quan có hai kim cho quan trắc và dự báo, kèm hiệu ứng tắt theo cài đặt giảm chuyển động của trình duyệt.
+
+Để chạy smoke trình duyệt với dữ liệu giả lập, cài Playwright cho môi trường kiểm thử rồi chạy `node scripts/smoke_dashboard.cjs`. Có thể đặt `SKYPULSE_BROWSER_CHANNEL=msedge` để dùng Edge đã có trên Windows.
 
 ## Triển khai
 

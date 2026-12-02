@@ -42,3 +42,20 @@ def test_error_band_is_explicitly_based_on_test_rmse(tmp_path: Path, monkeypatch
         "method": "symmetric_test_rmse",
         "radius": 10.0,
     }
+
+
+def test_serving_loads_matching_conformal_threshold(tmp_path: Path, monkeypatch):
+    model_path = tmp_path / "model.joblib"
+    model_path.touch()
+    monkeypatch.setattr("model_service.model_service.joblib.load", lambda _path: ConstantModel())
+    (tmp_path / "conformal.json").write_text(json.dumps({
+        "model_version": "test-v1",
+        "target_coverage": 0.8,
+        "radius": 12,
+        "stations": {"Dongsi": {"radius": 10, "levels": {"1": 7}}},
+    }), encoding="utf-8")
+    service = ModelService(model_path, tmp_path / "features.json", tmp_path / "metrics.json", "test-v1")
+    assert service.metadata()["error_band"]["method"] == "split_conformal"
+    assert service.predict([{"station": "Dongsi"}])[0] == {
+        "prediction": 50.0, "lower_bound": 43.0, "upper_bound": 57.0,
+    }

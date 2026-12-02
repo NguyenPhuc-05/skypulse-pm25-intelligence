@@ -10,6 +10,8 @@
 - [x] Feature parity and leakage tests pass.
 - [x] Final test set is evaluated only after model selection.
 - [x] Artifact size and runtime memory are measured in `artifacts/benchmark.json`.
+- [x] Compare all six original candidates on held-out test and report the wind/space ablation.
+- [x] Report calibration coverage, interval width and errors by pollution, hour and wind.
 
 ## Platform
 
@@ -24,8 +26,9 @@
 - [x] Rolling-deploy duplicate writes are idempotent across stale service instances.
 - [x] Persistence restore recovers at least 24 hours of buffer after restart.
 - [x] Health distinguishes model, database, source and warm-up states.
-- [x] Dashboard was visually checked at mobile and desktop widths.
+- [x] Browser smoke test checks map, replay, warm-up, gauge and MAE at 390 and 1440 px with fixture data.
+- [ ] Measure Lighthouse accessibility against the previous deployment.
 - [x] No secrets or raw data are configured for commit.
 - [x] Local test suite passes from the final handoff directory.
-- [x] GitHub Actions passes on the new repository.
-- [x] Deployed Render smoke tests pass (API, model, PostgreSQL, realtime consumer, simulator and Identity SSO/CORS).
+- [ ] GitHub Actions verifies the split-service commits after they are pushed.
+- [ ] Verify the dashboard, Model API, PostgreSQL and shared stream on Render after manual cutover.
