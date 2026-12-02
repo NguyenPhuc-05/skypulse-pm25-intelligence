@@ -99,23 +99,23 @@ Mở `http://127.0.0.1:8100`.
 ## Kiểm thử
 
 ```powershell
-.\.venv\Scripts\python.exe -m compileall -q forecast_app training scripts tests
-.\.venv\Scripts\python.exe -m ruff check forecast_app training scripts tests
+.\.venv\Scripts\python.exe -m compileall -q forecast_app model_service training scripts tests
+.\.venv\Scripts\python.exe -m ruff check forecast_app model_service training scripts tests
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
 ## API
 
 - Public: `/`, `/health`, `/api/v1/config`, `/docs`
-- JWT: `/api/v1/model`, `/api/v1/status`, `/api/v1/observations/latest`, `/api/v1/forecasts/latest`, `/api/v1/forecasts/{station}`, `/api/v1/history`
+- JWT: `/api/v1/model`, `/api/v1/status`, `/api/v1/observations/latest`, `/api/v1/forecasts/latest`, `/api/v1/forecasts/{station}`, `/api/v1/history`, `/api/v1/accuracy`, `/api/v1/pca`
 
 ## Triển khai
 
-`render.yaml` đã triển khai hai Web Service và một PostgreSQL trên gói Free tại Singapore:
+`render.yaml` chuẩn bị thêm Model API độc lập vào hệ thống Free tại Singapore. Bản production hiện tại vẫn dùng cấu hình cũ đến khi hoàn thành chuyển đổi thủ công:
 
 - Dashboard/API: <https://skypulse-api-5irf.onrender.com>
 - Nguồn production: [DA3-0 dùng chung](https://beijing-observation-simulator.onrender.com).
-- Simulator dự phòng: <https://skypulse-observation-simulator.onrender.com>
+- Production dùng nguồn quan trắc chung của giảng viên. Simulator trong repo dành cho local và kiểm thử; dịch vụ Render dự phòng được giữ lại.
 - PostgreSQL: kết nối riêng qua internal URL; không mở truy cập ngoài.
 
 Identity Service dùng chung đã cho phép `project-three-api` và origin của SkyPulse. Production bật `VERIFY_TOKENS_WITH_IDENTITY=true`: backend tự kiểm tra `aud=project-three-api`, sau đó xác minh chữ ký, hạn token và người dùng qua `/me`. Khóa ký vẫn chỉ nằm trong Identity Service, không được sao chép sang project này.

@@ -37,7 +37,7 @@ Random Forest remains the production model because it had the lowest validation 
 
 ## Platform checks
 
-- 17/17 automated tests passed from `D:\\Du_an_3_Hmnc`.
+- The current local cutover and dashboard fix suite passed all 23 tests before the spatial-feature experiment.
 - Ruff and Python bytecode compilation passed.
 - Realtime local simulator streamed 12 stations; health reached `status=ok`, `consumer_status=streaming`, and 12 ready buffers.
 - Protected forecast API returned 12 forecasts from the trained artifact.
@@ -48,7 +48,7 @@ Random Forest remains the production model because it had the lowest validation 
 
 - Docker was not available on the current PATH, so PostgreSQL persistence is implemented and covered through the same SQLAlchemy repository path, but a live local PostgreSQL container has not yet been exercised.
 - Git repository `NguyenPhuc-05/skypulse-pm25-intelligence` was created and the `phuc` branch was pushed.
-- GitHub Actions passed on production commit `e080545` (16 tests, Ruff and compile checks).
+- The production smoke checks below refer to the existing deployment, before the split-service cutover.
 - Render Blueprint is in sync with two Free web services and one Free PostgreSQL database in Singapore.
 - API health reported `status=ok`, `model_loaded=true`, `fallback_active=false`, `database_connected=true`, `consumer_status=streaming` and 12 ready station buffers.
 - Simulator health reported `status=ok`, one active session and 12 stations.
