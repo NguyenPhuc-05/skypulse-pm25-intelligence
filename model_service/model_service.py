@@ -7,7 +7,7 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from forecast_app.features import feature_columns
+from model_service.features import feature_columns
 
 
 class ModelService:

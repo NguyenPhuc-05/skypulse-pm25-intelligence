@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from forecast_app.model_service import ModelService
+from model_service.model_service import ModelService
 
 
 class ConstantModel:
@@ -21,7 +21,7 @@ def test_error_band_is_explicitly_based_on_test_rmse(tmp_path: Path, monkeypatch
     )
     model_path = tmp_path / "model.joblib"
     model_path.touch()
-    monkeypatch.setattr("forecast_app.model_service.joblib.load", lambda _path: ConstantModel())
+    monkeypatch.setattr("model_service.model_service.joblib.load", lambda _path: ConstantModel())
 
     service = ModelService(
         model_path,

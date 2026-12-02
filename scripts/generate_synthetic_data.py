@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from forecast_app.features import build_training_frame
+from model_service.features import build_training_frame
 
 STATIONS = [
     "Aotizhongxin",

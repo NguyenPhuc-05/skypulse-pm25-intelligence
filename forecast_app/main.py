@@ -16,10 +16,10 @@ from forecast_app.auth import get_current_user, require_owner
 from forecast_app.config import Settings, get_settings
 from forecast_app.consumer import consume_forever
 from forecast_app.db import Database
-from forecast_app.model_service import ModelService
 from forecast_app.pca import project_windows
 from forecast_app.schemas import DashboardConfig, ForecastResponse, HealthResponse
 from forecast_app.state import RealtimeState
+from model_service.model_service import ModelService
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(PACKAGE_DIR / "templates"))

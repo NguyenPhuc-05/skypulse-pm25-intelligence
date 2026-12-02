@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from forecast_app.features import (
+from model_service.features import (
     MEASUREMENT_COLUMNS,
     build_latest_feature,
     build_training_frame,

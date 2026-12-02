@@ -8,9 +8,9 @@ from sqlalchemy import func, select
 
 from forecast_app.config import Settings
 from forecast_app.db import Database
-from forecast_app.model_service import ModelService
 from forecast_app.models import Forecast, Observation
 from forecast_app.state import RealtimeState
+from model_service.model_service import ModelService
 
 
 def event(sequence: int, timestamp: datetime, session: str = "session-a") -> dict:

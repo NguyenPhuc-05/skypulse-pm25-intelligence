@@ -4,7 +4,7 @@ import numpy as np
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
 
-from forecast_app.features import LAGS
+from model_service.features import LAGS
 
 
 def project_windows(buffers: dict[str, tuple[dict, ...]]) -> dict:

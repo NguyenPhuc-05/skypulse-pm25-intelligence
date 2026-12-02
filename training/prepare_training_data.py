@@ -6,7 +6,7 @@ from zipfile import ZipFile
 
 import pandas as pd
 
-from forecast_app.features import MEASUREMENT_COLUMNS, build_training_frame
+from model_service.features import MEASUREMENT_COLUMNS, build_training_frame
 
 RENAME_COLUMNS = {
     "PM2.5": "pm25",

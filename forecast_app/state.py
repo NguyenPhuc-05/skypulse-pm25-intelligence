@@ -12,9 +12,9 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from forecast_app.config import Settings
 from forecast_app.db import Database
-from forecast_app.features import MEASUREMENT_COLUMNS, build_latest_feature
-from forecast_app.model_service import ModelService
 from forecast_app.models import ConsumerCheckpoint, Forecast, Observation, utcnow
+from model_service.features import MEASUREMENT_COLUMNS, build_latest_feature
+from model_service.model_service import ModelService
 
 SOURCE_FIELD_MAP = {
     "PM2.5": "pm25",

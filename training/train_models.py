@@ -20,7 +20,7 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
-from forecast_app.features import feature_columns
+from model_service.features import feature_columns
 from training.stacking import fit_time_aware_stack
 
 TRAIN_END = pd.Timestamp("2015-12-31 23:00:00")
