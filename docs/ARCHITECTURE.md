@@ -7,7 +7,7 @@
 3. Every observation is persisted with the unique key `(session, sequence, station)`.
 4. The last 72 hours per station are kept in memory and can be reconstructed from PostgreSQL after restart.
 5. `features.py` produces the same ordered feature contract for offline training and realtime inference.
-6. `ModelService` loads only the locally controlled joblib artifact and emits an 80% operational interval based on held-out RMSE.
+6. `ModelService` loads only the locally controlled joblib artifact and emits a transparent reference band of ± test RMSE. This band is not presented as a calibrated confidence interval.
 7. Forecasts are persisted and later joined with their actual observation to calculate absolute error.
 8. The authenticated dashboard polls the same-origin API. Only Identity login/register cross origins.
 

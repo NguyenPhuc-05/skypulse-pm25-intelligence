@@ -77,13 +77,14 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         state = _state(request)
         status = state.status()
         model = request.app.state.model.metadata()
-        healthy = model["model_loaded"] or model["fallback_active"]
+        database_connected = await request.app.state.database.ping()
+        healthy = (model["model_loaded"] or model["fallback_active"]) and database_connected
         return {
             "status": "ok" if healthy else "degraded",
             "app_version": settings.app_version,
             "model_loaded": model["model_loaded"],
             "fallback_active": model["fallback_active"],
-            "database_connected": True,
+            "database_connected": database_connected,
             **{
                 key: status[key]
                 for key in (

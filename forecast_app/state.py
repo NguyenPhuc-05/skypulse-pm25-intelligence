@@ -56,9 +56,7 @@ class RealtimeState:
         self.database = database
         self.model = model
         self.settings = settings
-        self.buffers: dict[str, deque[dict]] = defaultdict(
-            lambda: deque(maxlen=settings.buffer_hours + 1)
-        )
+        self.buffers: dict[str, deque[dict]] = defaultdict(lambda: deque(maxlen=settings.buffer_hours + 1))
         self.latest_by_station: dict[str, dict] = {}
         self.source_session_id: str | None = None
         self.last_sequence: int | None = None
@@ -82,9 +80,7 @@ class RealtimeState:
                 self.buffers[item.station].append(self._observation_to_row(item))
 
             latest_forecasts = (
-                await session.scalars(
-                    select(Forecast).order_by(desc(Forecast.observation_time)).limit(100)
-                )
+                await session.scalars(select(Forecast).order_by(desc(Forecast.observation_time)).limit(100))
             ).all()
             for forecast in latest_forecasts:
                 self.latest_by_station.setdefault(
@@ -131,7 +127,15 @@ class RealtimeState:
         payload = event.get("observations") or event.get("data") or []
         if isinstance(payload, dict):
             payload = payload.get("observations", [])
-        if not payload:
+        if not isinstance(payload, list) or not payload:
+            return False
+
+        normalized_rows = [
+            self._normalize_observation(item, source_time)
+            for item in payload
+            if isinstance(item, dict) and (item.get("station") or item.get("station_name"))
+        ]
+        if not normalized_rows:
             return False
 
         async with self.lock:
@@ -142,21 +146,21 @@ class RealtimeState:
             if self.last_sequence is not None and sequence <= self.last_sequence:
                 return False
 
-            normalized_rows = [
-                self._normalize_observation(item, source_time)
-                for item in payload
-                if item.get("station") or item.get("station_name")
-            ]
             async with self.database.sessions() as db_session:
-                for row in normalized_rows:
-                    exists = await db_session.scalar(
-                        select(Observation.id).where(
-                            Observation.source_session_id == session_id,
-                            Observation.source_sequence == sequence,
-                            Observation.station == row["station"],
+                station_names = [row["station"] for row in normalized_rows]
+                stored_observations = set(
+                    (
+                        await db_session.scalars(
+                            select(Observation.station).where(
+                                Observation.source_session_id == session_id,
+                                Observation.source_sequence == sequence,
+                                Observation.station.in_(station_names),
+                            )
                         )
-                    )
-                    if exists is None:
+                    ).all()
+                )
+                for row in normalized_rows:
+                    if row["station"] not in stored_observations:
                         observation_values = {
                             key: value for key, value in row.items() if key != "raw_payload"
                         }
@@ -170,9 +174,23 @@ class RealtimeState:
                         )
                     buffer_row = {key: value for key, value in row.items() if key != "raw_payload"}
                     self.buffers[row["station"]].append(buffer_row)
-                    await self._resolve_actual(db_session, row)
+
+                await self._resolve_actuals(db_session, normalized_rows)
 
                 await db_session.flush()
+                forecast_stations = list(self.buffers)
+                stored_forecasts = set(
+                    (
+                        await db_session.scalars(
+                            select(Forecast.station).where(
+                                Forecast.source_session_id == session_id,
+                                Forecast.source_sequence == sequence,
+                                Forecast.station.in_(forecast_stations),
+                                Forecast.model_version == self.model.model_version,
+                            )
+                        )
+                    ).all()
+                )
                 for station, buffer in self.buffers.items():
                     feature = build_latest_feature(
                         pd.DataFrame(buffer),
@@ -186,8 +204,7 @@ class RealtimeState:
                         source_sequence=sequence,
                         station=station,
                         observation_time=source_time,
-                        forecast_time=source_time
-                        + timedelta(hours=self.settings.forecast_horizon),
+                        forecast_time=source_time + timedelta(hours=self.settings.forecast_horizon),
                         observed_pm25=_float_or_none(feature.get("pm25")),
                         predicted_pm25=prediction["prediction"],
                         lower_bound=prediction["lower_bound"],
@@ -195,15 +212,7 @@ class RealtimeState:
                         horizon_hours=self.settings.forecast_horizon,
                         model_version=self.model.model_version,
                     )
-                    exists = await db_session.scalar(
-                        select(Forecast.id).where(
-                            Forecast.source_session_id == session_id,
-                            Forecast.source_sequence == sequence,
-                            Forecast.station == station,
-                            Forecast.model_version == self.model.model_version,
-                        )
-                    )
-                    if exists is None:
+                    if station not in stored_forecasts:
                         db_session.add(forecast)
                     self.latest_by_station[station] = self._forecast_to_dict(forecast)
 
@@ -242,11 +251,7 @@ class RealtimeState:
         return sorted(self.latest_by_station.values(), key=lambda item: item["station"])
 
     def latest_observations(self) -> list[dict]:
-        return [
-            list(buffer)[-1]
-            for _, buffer in sorted(self.buffers.items())
-            if buffer
-        ]
+        return [list(buffer)[-1] for _, buffer in sorted(self.buffers.items()) if buffer]
 
     def status(self) -> dict:
         ready = sum(len(buffer) >= 25 for buffer in self.buffers.values())
@@ -263,28 +268,28 @@ class RealtimeState:
             "last_error": self.last_error,
             "buffer_ready_stations": ready,
             "station_count": len(self.buffers),
-            "buffer_depths": {
-                station: len(buffer) for station, buffer in sorted(self.buffers.items())
-            },
+            "buffer_depths": {station: len(buffer) for station, buffer in sorted(self.buffers.items())},
             "latest_forecast_at": latest_forecast,
         }
 
-    async def _resolve_actual(self, session, row: dict) -> None:
+    async def _resolve_actuals(self, session, rows: list[dict]) -> None:
+        actuals = {row["station"]: float(row["pm25"]) for row in rows if row.get("pm25") is not None}
+        if not actuals:
+            return
+        source_time = rows[0]["source_datetime"]
         forecasts = (
             await session.scalars(
                 select(Forecast).where(
-                    Forecast.station == row["station"],
-                    Forecast.forecast_time == row["source_datetime"],
+                    Forecast.station.in_(actuals),
+                    Forecast.forecast_time == source_time,
                     Forecast.actual_pm25.is_(None),
                 )
             )
         ).all()
-        actual = row.get("pm25")
-        if actual is None:
-            return
         for forecast in forecasts:
-            forecast.actual_pm25 = float(actual)
-            forecast.absolute_error = abs(float(actual) - forecast.predicted_pm25)
+            actual = actuals[forecast.station]
+            forecast.actual_pm25 = actual
+            forecast.absolute_error = abs(actual - forecast.predicted_pm25)
 
     @staticmethod
     def _normalize_observation(item: dict, source_time: datetime) -> dict:

@@ -8,7 +8,7 @@ SkyPulse dự báo PM2.5 trước một giờ cho 12 trạm Beijing bằng Rando
 - Split theo thời gian, baseline bắt buộc và metrics theo từng trạm.
 - Time-aware stacking tự xây thay vì truyền `TimeSeriesSplit` sai cách cho `StackingRegressor`.
 - PostgreSQL phục hồi buffer sau cold start, không phải chờ lại 24 giờ mô phỏng.
-- Dự báo có khoảng 80%, đối chiếu actual và theo dõi sai số gần nhất.
+- Dự báo có dải tham chiếu ± RMSE trên test set, đối chiếu actual và theo dõi sai số gần nhất.
 - Dashboard Sky–Emerald Aurora, responsive và có Identity SSO.
 
 ## Cấu trúc
@@ -78,10 +78,10 @@ Mở `http://127.0.0.1:8100`.
 
 ## Triển khai
 
-`render.yaml` hiện chỉ là Blueprint nháp với Web Service và PostgreSQL Free. Không apply trước khi benchmark artifact/RAM và duyệt giới hạn 30 ngày của Free Postgres. Khi triển khai, cập nhật Identity Service:
+`render.yaml` khai báo hai Web Service và một PostgreSQL trên gói Free tại Singapore. Blueprint đã được Render lập kế hoạch nhưng chưa apply; benchmark artifact/RAM đã được lưu tại `artifacts/benchmark.json`. Khi triển khai, cập nhật Identity Service:
 
 1. Thêm `project-three-api` vào `CLIENT_IDS`.
 2. Thêm origin dashboard mới vào `FRONTEND_ORIGINS`.
-3. Đặt cùng `JWT_SECRET` cho Identity Service và backend SkyPulse bằng Render Dashboard.
+3. Dùng cùng `JWT_SECRET` cho Identity Service và backend SkyPulse qua secret reference của Render.
 
 Xem [kiến trúc](docs/ARCHITECTURE.md) và [checklist nghiệm thu](docs/ACCEPTANCE.md).

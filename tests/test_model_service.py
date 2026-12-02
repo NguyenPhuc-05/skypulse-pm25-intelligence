@@ -1,0 +1,38 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+
+from forecast_app.model_service import ModelService
+
+
+class ConstantModel:
+    def predict(self, _frame):
+        return np.array([50.0])
+
+
+def test_error_band_is_explicitly_based_on_test_rmse(tmp_path: Path, monkeypatch):
+    metrics_path = tmp_path / "metrics.json"
+    metrics_path.write_text(
+        json.dumps({"model_name": "test-model", "test": {"rmse": 10.0}}),
+        encoding="utf-8",
+    )
+    model_path = tmp_path / "model.joblib"
+    model_path.touch()
+    monkeypatch.setattr("forecast_app.model_service.joblib.load", lambda _path: ConstantModel())
+
+    service = ModelService(
+        model_path,
+        tmp_path / "missing-features.json",
+        metrics_path,
+        "test-v1",
+    )
+    prediction = service.predict([{"pm25_lag_1": 50.0}])[0]
+
+    assert prediction == {"prediction": 50.0, "lower_bound": 40.0, "upper_bound": 60.0}
+    assert service.metadata()["error_band"] == {
+        "method": "symmetric_test_rmse",
+        "radius": 10.0,
+    }

@@ -52,8 +52,8 @@ class ModelService:
         else:
             values = np.asarray(self.model.predict(frame), dtype=float)
         values = np.clip(values, 0, None)
-        rmse = float(self.metrics.get("test", {}).get("rmse", 12.0))
-        radius = 1.282 * rmse
+        # This is an explicit error reference band, not a calibrated prediction interval.
+        radius = float(self.metrics.get("test", {}).get("rmse", 12.0))
         return [
             {
                 "prediction": float(value),
@@ -70,5 +70,9 @@ class ModelService:
             "model_name": self.model_name,
             "model_version": self.model_version,
             "feature_count": len(self.feature_columns),
+            "error_band": {
+                "method": "symmetric_test_rmse",
+                "radius": float(self.metrics.get("test", {}).get("rmse", 12.0)),
+            },
             "metrics": self.metrics,
         }

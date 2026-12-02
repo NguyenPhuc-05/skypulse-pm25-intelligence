@@ -11,7 +11,6 @@ data/raw/
 data/processed/
 data/*.db
 artifacts/*.onnx
-artifacts/benchmark.json
 *.log
 .DS_Store
 Thumbs.db

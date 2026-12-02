@@ -12,11 +12,13 @@ from forecast_app.features import (
 
 
 def observations(hours: int = 32) -> pd.DataFrame:
-    frame = pd.DataFrame({
-        "station": ["Dongsi"] * hours,
-        "source_datetime": pd.date_range("2026-01-01", periods=hours, freq="h"),
-        "pm25": np.arange(hours, dtype=float),
-    })
+    frame = pd.DataFrame(
+        {
+            "station": ["Dongsi"] * hours,
+            "source_datetime": pd.date_range("2026-01-01", periods=hours, freq="h"),
+            "pm25": np.arange(hours, dtype=float),
+        }
+    )
     for index, column in enumerate(MEASUREMENT_COLUMNS[1:], start=1):
         frame[column] = np.arange(hours, dtype=float) + index
     return frame

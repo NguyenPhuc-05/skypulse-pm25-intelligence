@@ -33,9 +33,7 @@ TIME_FEATURE_COLUMNS = [
 def feature_columns() -> list[str]:
     lag_columns = [f"pm25_lag_{lag}" for lag in LAGS]
     rolling_columns = [
-        name
-        for window in ROLLING_WINDOWS
-        for name in (f"pm25_roll_mean_{window}", f"pm25_roll_std_{window}")
+        name for window in ROLLING_WINDOWS for name in (f"pm25_roll_mean_{window}", f"pm25_roll_std_{window}")
     ]
     return ["station", *MEASUREMENT_COLUMNS, *TIME_FEATURE_COLUMNS, *lag_columns, *rolling_columns]
 
@@ -75,9 +73,7 @@ def build_training_frame(
     frame = observations.copy()
     frame["source_datetime"] = pd.to_datetime(frame["source_datetime"])
     frame = frame.sort_values(["station", "source_datetime"]).reset_index(drop=True)
-    frame[MEASUREMENT_COLUMNS] = frame.groupby("station")[MEASUREMENT_COLUMNS].ffill(
-        limit=max_forward_fill
-    )
+    frame[MEASUREMENT_COLUMNS] = frame.groupby("station")[MEASUREMENT_COLUMNS].ffill(limit=max_forward_fill)
     frame = add_time_features(frame)
 
     grouped = frame.groupby("station", group_keys=False)
@@ -90,9 +86,7 @@ def build_training_frame(
         frame[f"pm25_roll_mean_{window}"] = (
             station_past.rolling(window).mean().reset_index(level=0, drop=True)
         )
-        frame[f"pm25_roll_std_{window}"] = (
-            station_past.rolling(window).std().reset_index(level=0, drop=True)
-        )
+        frame[f"pm25_roll_std_{window}"] = station_past.rolling(window).std().reset_index(level=0, drop=True)
 
     frame["pm25_target"] = grouped["pm25"].shift(-horizon)
     return frame.dropna(subset=[*feature_columns(), "pm25_target"]).reset_index(drop=True)

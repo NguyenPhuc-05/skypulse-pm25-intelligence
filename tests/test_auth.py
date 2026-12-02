@@ -16,7 +16,9 @@ def credential(token: str) -> HTTPAuthorizationCredentials:
 
 def test_valid_audience_is_accepted(jwt_secret: str):
     settings = Settings(jwt_secret=SecretStr(jwt_secret), client_id="project-three-api")
-    token = jwt.encode({"sub": "42", "email": "sky@example.com", "aud": "project-three-api"}, jwt_secret, algorithm="HS256")
+    token = jwt.encode(
+        {"sub": "42", "email": "sky@example.com", "aud": "project-three-api"}, jwt_secret, algorithm="HS256"
+    )
     user = get_current_user(credential(token), settings)
     assert user["id"] == "42"
 

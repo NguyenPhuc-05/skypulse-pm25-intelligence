@@ -12,6 +12,7 @@ const state = {
   station: null,
   chart: null,
   timer: null,
+  refreshing: false,
 };
 
 document.addEventListener('DOMContentLoaded', bootstrap);
@@ -127,7 +128,8 @@ async function updatePublicHealth() {
 }
 
 async function refreshAll() {
-  if (!state.token) return;
+  if (!state.token || state.refreshing) return;
+  state.refreshing = true;
   try {
     const [forecastPayload, observationPayload, status, model] = await Promise.all([
       fetchJSON('/api/v1/forecasts/latest'),
@@ -147,6 +149,8 @@ async function refreshAll() {
     await loadHistory();
   } catch (error) {
     if (state.token) toast(error.message);
+  } finally {
+    state.refreshing = false;
   }
 }
 
@@ -212,25 +216,24 @@ function renderSelectedStation() {
   const depth = state.status?.buffer_depths?.[state.station] || 0;
   ui('bufferDepth').textContent = depth;
   ui('bufferNarrative').textContent = depth >= 25 ? 'Cửa sổ feature đã đủ cho lag và rolling 24 giờ.' : `Còn ${Math.max(0, 25 - depth)} quan trắc để mô hình sẵn sàng.`;
-  renderInsight(observed, predicted, forecast, depth);
+  renderInsight(observed, predicted, depth);
 }
 
-function renderInsight(observed, predicted, forecast, depth) {
+function renderInsight(observed, predicted, depth) {
   let title = 'Đang tích lũy cửa sổ dữ liệu';
   let text = 'SkyPulse cần tối thiểu 25 quan trắc liên tiếp để tạo lag và rolling statistics không rò rỉ tương lai.';
-  let confidence = Math.min(70, depth * 2.6);
+  const readiness = Math.min(100, depth / 25 * 100);
   if (predicted !== null && observed !== null) {
     const delta = predicted - observed;
-    confidence = forecast.lower_bound == null ? 72 : Math.max(45, Math.min(96, 100 - (forecast.upper_bound - forecast.lower_bound) / Math.max(predicted, 1) * 35));
     if (delta > 8) { title = 'PM2.5 có xu hướng tăng'; text = `Dự báo tăng ${formatNumber(delta)} µg/m³ trong một giờ tới. Người nhạy cảm nên hạn chế hoạt động ngoài trời kéo dài.`; }
     else if (delta < -8) { title = 'Chất lượng không khí đang cải thiện'; text = `PM2.5 được dự báo giảm ${formatNumber(Math.abs(delta))} µg/m³. Xu hướng cần được xác nhận bằng các quan trắc kế tiếp.`; }
     else { title = 'Không khí tương đối ổn định'; text = `Biến động dự kiến ${formatNumber(Math.abs(delta))} µg/m³, chưa cho thấy thay đổi lớn trong một giờ tới.`; }
   }
   ui('insightTitle').textContent = title;
   ui('insightText').textContent = text;
-  ui('confidenceText').textContent = `${Math.round(confidence)}%`;
-  ui('confidenceBar').style.width = `${confidence}%`;
-  ui('heroConfidence').textContent = `${Math.round(confidence)}%`;
+  ui('readinessText').textContent = `${Math.round(readiness)}%`;
+  ui('readinessBar').style.width = `${readiness}%`;
+  ui('heroReadiness').textContent = `${Math.round(readiness)}%`;
 }
 
 async function loadHistory() {
@@ -249,8 +252,8 @@ function renderChart(rows) {
     datasets: [
       { label: 'Quan trắc', data: rows.map((row) => row.actual_pm25 ?? null), borderColor: '#29a8e8', backgroundColor: '#29a8e8', pointRadius: 2, tension: .32, spanGaps: true },
       { label: 'Dự báo', data: rows.map((row) => row.predicted_pm25), borderColor: '#12b981', backgroundColor: '#12b981', pointRadius: 1.5, borderDash: [5, 4], tension: .32 },
-      { label: 'Cận trên 80%', data: rows.map((row) => row.upper_bound), borderWidth: 0, pointRadius: 0, backgroundColor: 'rgba(18,185,129,.10)', fill: '+1' },
-      { label: 'Cận dưới 80%', data: rows.map((row) => row.lower_bound), borderWidth: 0, pointRadius: 0, backgroundColor: 'rgba(18,185,129,.10)', fill: false },
+      { label: 'Cận trên ± RMSE test', data: rows.map((row) => row.upper_bound), borderWidth: 0, pointRadius: 0, backgroundColor: 'rgba(18,185,129,.10)', fill: '+1' },
+      { label: 'Cận dưới ± RMSE test', data: rows.map((row) => row.lower_bound), borderWidth: 0, pointRadius: 0, backgroundColor: 'rgba(18,185,129,.10)', fill: false },
     ],
   };
   const options = { responsive: true, maintainAspectRatio: false, interaction: { intersect: false, mode: 'index' }, plugins: { legend: { display: false }, tooltip: { backgroundColor: '#073f4c', padding: 12 } }, scales: { x: { grid: { display: false }, ticks: { color: '#78929a', maxTicksLimit: 8, font: { size: 9 } } }, y: { beginAtZero: true, grid: { color: 'rgba(8,67,78,.07)' }, ticks: { color: '#78929a', font: { size: 9 } }, title: { display: true, text: 'PM2.5 (µg/m³)', color: '#78929a', font: { size: 9 } } } } };
@@ -281,6 +284,12 @@ function trendText(observed, predicted) {
 }
 function numberOrNull(value) { const number = Number(value); return value == null || !Number.isFinite(number) ? null : number; }
 function formatNumber(value) { const number = numberOrNull(value); return number === null ? '--' : number.toLocaleString('vi-VN', { maximumFractionDigits: 1 }); }
-function relativeTime(value) { const seconds = Math.max(0, (Date.now() - new Date(value).getTime()) / 1000); return seconds < 60 ? `${Math.round(seconds)} giây trước` : `${Math.round(seconds / 60)} phút trước`; }
+function relativeTime(value) {
+  const seconds = Math.max(0, (Date.now() - new Date(value).getTime()) / 1000);
+  if (seconds < 60) return `${Math.round(seconds)} giây trước`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)} phút trước`;
+  if (seconds < 86400) return `${Math.round(seconds / 3600)} giờ trước`;
+  return `${Math.round(seconds / 86400)} ngày trước`;
+}
 function escapeHTML(value) { return String(value).replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[char]); }
 function toast(message) { ui('toast').textContent = message; ui('toast').classList.add('show'); setTimeout(() => ui('toast').classList.remove('show'), 3500); }

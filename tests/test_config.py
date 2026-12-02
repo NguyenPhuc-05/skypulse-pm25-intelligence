@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import pytest
+from pydantic import SecretStr, ValidationError
+
 from forecast_app.config import Settings
 
 
@@ -18,3 +21,20 @@ def test_explicit_observation_urls_remain_available_for_local_development():
 
     assert settings.effective_observation_http_url == "http://127.0.0.1:8000"
     assert settings.effective_observation_ws_url == "ws://127.0.0.1:8000/ws/v1/live"
+
+
+def test_production_rejects_insecure_defaults():
+    with pytest.raises(ValidationError, match="Invalid production configuration"):
+        Settings(environment="production")
+
+
+def test_production_accepts_postgres_https_and_strict_model_loading():
+    settings = Settings(
+        environment="production",
+        database_url="postgresql://user:password@database.internal/app",
+        jwt_secret=SecretStr("production-secret-that-is-longer-than-32-characters"),
+        idp_api_url="https://identity.example.com",
+        allow_model_fallback=False,
+    )
+
+    assert settings.is_production is True

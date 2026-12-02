@@ -159,7 +159,9 @@ def main() -> None:
         validation[name]["fit_seconds"] = round(time.perf_counter() - started, 3)
 
     if args.include_stacking:
-        stack_estimators = [(name, models[name]) for name in ("random_forest", "extra_trees", "hist_gradient_boosting")]
+        stack_estimators = [
+            (name, models[name]) for name in ("random_forest", "extra_trees", "hist_gradient_boosting")
+        ]
         stack = fit_time_aware_stack(stack_estimators, X_train, y_train, train["source_datetime"])
         validation["time_aware_stacking"], _ = evaluate(stack, X_valid, y_valid)
         models["time_aware_stacking"] = stack

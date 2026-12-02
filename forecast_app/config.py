@@ -3,7 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -50,6 +50,23 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment.lower() == "production"
+
+    @model_validator(mode="after")
+    def validate_production_settings(self) -> Settings:
+        if not self.is_production:
+            return self
+        errors = []
+        if self.jwt_secret is None or len(self.jwt_secret.get_secret_value().strip()) < 32:
+            errors.append("JWT_SECRET must contain at least 32 characters")
+        if not self.database_url.startswith(("postgres://", "postgresql://", "postgresql+asyncpg://")):
+            errors.append("DATABASE_URL must use PostgreSQL")
+        if self.allow_model_fallback:
+            errors.append("ALLOW_MODEL_FALLBACK must be false")
+        if not self.idp_api_url.startswith("https://"):
+            errors.append("IDP_API_URL must use HTTPS")
+        if errors:
+            raise ValueError("Invalid production configuration: " + "; ".join(errors))
+        return self
 
     @property
     def effective_observation_http_url(self) -> str:

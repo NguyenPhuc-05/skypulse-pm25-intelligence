@@ -42,9 +42,9 @@
   <main>
     <section class="hero" id="overview">
       <div class="hero-copy">
-        <p class="eyebrow"><span></span> DỰ BÁO KHÔNG KHÍ THẾ HỆ MỚI</p>
+        <p class="eyebrow"><span></span> 12 TRẠM · DỰ BÁO PM2.5 TRƯỚC 1 GIỜ</p>
         <h1>Nhìn thấy chất lượng<br>không khí <em>trước một giờ.</em></h1>
-        <p class="hero-description">Random Forest và ensemble learning biến dòng quan trắc của 12 trạm thành dự báo PM2.5 có thể giải thích, kiểm chứng và phục hồi sau mọi lần khởi động.</p>
+        <p class="hero-description">Random Forest và các mô hình ensemble xử lý dòng quan trắc theo giờ. Mỗi dự báo được lưu cùng phiên dữ liệu, thời điểm và sai số đối chiếu để có thể kiểm tra lại.</p>
         <div class="hero-meta">
           <div><strong id="heroStationCount">00</strong><span>trạm đang theo dõi</span></div>
           <div><strong id="heroBufferReady">00</strong><span>trạm sẵn sàng dự báo</span></div>
@@ -62,7 +62,7 @@
           <small>µg/m³ · hiện tại</small>
         </div>
         <div class="orbit-label label-clean"><span></span> Forecast +1h <strong id="heroForecast">--</strong></div>
-        <div class="orbit-label label-confidence"><span></span> Tin cậy <strong id="heroConfidence">--</strong></div>
+        <div class="orbit-label label-confidence"><span></span> Dữ liệu <strong id="heroReadiness">--</strong></div>
         <div class="wind-line wind-one"></div>
         <div class="wind-line wind-two"></div>
       </div>
@@ -93,7 +93,7 @@
         <article class="kpi-card">
           <div class="kpi-top"><span>Dự báo sau 1 giờ</span><span class="trend-chip" id="forecastTrend">--</span></div>
           <div class="kpi-value"><strong id="predictedPm25">--</strong><span>µg/m³</span></div>
-          <p>Khoảng dự báo 80%: <b id="predictionInterval">--</b></p>
+          <p>Dải tham chiếu ± RMSE test: <b id="predictionInterval">--</b></p>
         </article>
         <article class="kpi-card">
           <div class="kpi-top"><span>Sai số gần nhất</span><span class="trend-chip calm">MAE</span></div>
@@ -111,25 +111,25 @@
         <article class="panel chart-panel">
           <div class="panel-heading">
             <div><small>DÒNG THỜI GIAN</small><h3>Quan trắc và dự báo</h3></div>
-            <div class="chart-legend"><span class="legend-observed">Quan trắc</span><span class="legend-forecast">Dự báo</span><span class="legend-band">Khoảng 80%</span></div>
+            <div class="chart-legend"><span class="legend-observed">Quan trắc</span><span class="legend-forecast">Dự báo</span><span class="legend-band">Dải ± RMSE test</span></div>
           </div>
           <div class="chart-wrap"><canvas id="forecastChart" aria-label="Biểu đồ quan trắc và dự báo PM2.5"></canvas></div>
         </article>
 
         <aside class="panel insight-panel">
-          <div class="panel-heading"><div><small>SKYPULSE INSIGHT</small><h3>Tín hiệu đáng chú ý</h3></div><span class="spark">✦</span></div>
-          <div class="insight-hero"><span id="insightIcon">◌</span><strong id="insightTitle">Đang đọc bầu trời dữ liệu</strong></div>
-          <p id="insightText">Khi đủ cửa sổ 24 giờ, SkyPulse sẽ diễn giải xu hướng dự báo cho trạm đang chọn.</p>
+          <div class="panel-heading"><div><small>PHÂN TÍCH XU HƯỚNG</small><h3>Tín hiệu tại trạm đang chọn</h3></div><span class="spark">✦</span></div>
+          <div class="insight-hero"><span id="insightIcon">◌</span><strong id="insightTitle">Đang tích lũy dữ liệu</strong></div>
+          <p id="insightText">Khi đủ 25 quan trắc liên tiếp, hệ thống sẽ so sánh dự báo một giờ tới với giá trị hiện tại.</p>
           <div class="confidence-block">
-            <div><span>Độ tin cậy vận hành</span><strong id="confidenceText">--</strong></div>
-            <div class="confidence-bar"><span id="confidenceBar"></span></div>
+            <div><span>Mức sẵn sàng dữ liệu</span><strong id="readinessText">--</strong></div>
+            <div class="confidence-bar"><span id="readinessBar"></span></div>
           </div>
           <div class="insight-meta"><span>Session</span><code id="sessionId">--</code><span>Sequence</span><code id="sequenceId">--</code></div>
         </aside>
       </div>
 
       <article class="panel station-panel">
-        <div class="panel-heading"><div><small>MẠNG LƯỚI 12 TRẠM</small><h3>Bản đồ nhịp thở đô thị</h3></div><span class="updated-label" id="stationUpdated">Chưa có dữ liệu</span></div>
+        <div class="panel-heading"><div><small>MẠNG LƯỚI 12 TRẠM</small><h3>Quan trắc PM2.5 theo trạm</h3></div><span class="updated-label" id="stationUpdated">Chưa có dữ liệu</span></div>
         <div class="station-grid" id="stationGrid"><div class="empty-state">Đang chờ Observation Simulator gửi dữ liệu…</div></div>
       </article>
     </section>
@@ -148,13 +148,13 @@
     </section>
   </main>
 
-  <footer><div class="brand footer-brand"><span class="brand-mark">☁</span><span><strong>SkyPulse</strong><small>Data that lets cities breathe ahead.</small></span></div><p>Dự án 3 · Học máy nâng cao · Random Forest & Ensemble Learning</p></footer>
+  <footer><div class="brand footer-brand"><span class="brand-mark">☁</span><span><strong>SkyPulse</strong><small>UCI Beijing Air Quality · 2013–2017</small></span></div><p>Dự án 3 · Học máy nâng cao · Random Forest & Ensemble Learning</p></footer>
 
   <div class="auth-overlay" id="authOverlay" role="dialog" aria-modal="true" aria-labelledby="authTitle">
     <div class="auth-card">
       <div class="auth-visual">
         <div class="mini-sky"><span class="mini-orbit"></span><strong>+1h</strong><small>forecast horizon</small></div>
-        <p>Đăng nhập một lần.<br>Quan sát cả bầu trời dữ liệu.</p>
+        <p>Một tài khoản dùng chung<br>cho ba dự án học máy.</p>
       </div>
       <div class="auth-form-wrap">
         <button class="close-auth" id="closeAuth" type="button" aria-label="Đóng">×</button>

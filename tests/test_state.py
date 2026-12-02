@@ -16,11 +16,22 @@ def event(sequence: int, timestamp: datetime, session: str = "session-a") -> dic
         "session_id": session,
         "sequence": sequence,
         "source_datetime": timestamp.isoformat(),
-        "observations": [{
-            "station": "Dongsi", "pm25": 20 + sequence, "pm10": 35 + sequence,
-            "so2": 8, "no2": 22, "co": 600, "o3": 40, "temperature": 18,
-            "pressure": 1012, "dew_point": 7, "rain": 0, "wind_speed": 2.4,
-        }],
+        "observations": [
+            {
+                "station": "Dongsi",
+                "pm25": 20 + sequence,
+                "pm10": 35 + sequence,
+                "so2": 8,
+                "no2": 22,
+                "co": 600,
+                "o3": 40,
+                "temperature": 18,
+                "pressure": 1012,
+                "dew_point": 7,
+                "rain": 0,
+                "wind_speed": 2.4,
+            }
+        ],
     }
 
 
@@ -34,7 +45,13 @@ async def test_duplicate_session_and_buffer_recovery(tmp_path: Path):
     )
     database = Database(settings.database_url)
     await database.create_schema()
-    model = ModelService(Path("missing.joblib"), Path("missing-features.json"), Path("missing-metrics.json"), "test-v1", allow_fallback=True)
+    model = ModelService(
+        Path("missing.joblib"),
+        Path("missing-features.json"),
+        Path("missing-metrics.json"),
+        "test-v1",
+        allow_fallback=True,
+    )
     state = RealtimeState(database, model, settings)
     start = datetime.now(UTC) - timedelta(hours=25)
     for sequence in range(26):
@@ -52,4 +69,28 @@ async def test_duplicate_session_and_buffer_recovery(tmp_path: Path):
     assert await state.process_event(event(1, start + timedelta(hours=27), "session-b")) is True
     assert state.source_session_id == "session-b"
     assert state.status()["buffer_depths"]["Dongsi"] == 1
+    await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_event_without_valid_observations_is_ignored(tmp_path: Path):
+    settings = Settings(
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'invalid.db'}",
+        enable_consumer=False,
+        allow_model_fallback=True,
+    )
+    database = Database(settings.database_url)
+    await database.create_schema()
+    model = ModelService(
+        Path("missing.joblib"),
+        Path("missing-features.json"),
+        Path("missing-metrics.json"),
+        "test-v1",
+        allow_fallback=True,
+    )
+    state = RealtimeState(database, model, settings)
+
+    assert await state.process_event({"sequence": 1, "observations": [None, "invalid"]}) is False
+    assert state.source_session_id is None
+    assert state.status()["station_count"] == 0
     await database.dispose()

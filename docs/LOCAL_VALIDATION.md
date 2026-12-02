@@ -21,7 +21,7 @@ Validated on 2026-12-02 before creating any GitHub or Render resource.
 
 ## Platform checks
 
-- 6/6 automated tests passed from `D:\\Du_an_3_Hmnc`.
+- 13/13 automated tests passed from `D:\\Du_an_3_Hmnc`.
 - Ruff and Python bytecode compilation passed.
 - Realtime local simulator streamed 12 stations; health reached `status=ok`, `consumer_status=streaming`, and 12 ready buffers.
 - Protected forecast API returned 12 forecasts from the trained artifact.
@@ -31,5 +31,7 @@ Validated on 2026-12-02 before creating any GitHub or Render resource.
 ## Remaining approval gates
 
 - Docker was not available on the current PATH, so PostgreSQL persistence is implemented and covered through the same SQLAlchemy repository path, but a live local PostgreSQL container has not yet been exercised.
-- No Git repository, GitHub repository, Render project, service, database, paid plan, or Identity configuration was created or modified.
-- Next gate: approve repository name/visibility and Render Free configuration, including the 30-day Free PostgreSQL limitation.
+- Git repository `NguyenPhuc-05/skypulse-pm25-intelligence` was created and the `phuc` branch was pushed.
+- Render accepted the Blueprint plan for two Free web services and one Free PostgreSQL database in Singapore. The plan has not been applied yet.
+- No Render service, database, paid plan, or Identity configuration has been created or modified at this gate.
+- Next gate: explicitly approve the reviewed Render Blueprint plan, then verify CI and production smoke tests.

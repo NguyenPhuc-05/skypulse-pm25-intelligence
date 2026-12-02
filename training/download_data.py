@@ -7,10 +7,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-DATASET_URL = (
-    "https://archive.ics.uci.edu/static/public/501/"
-    "beijing+multi+site+air+quality+data.zip"
-)
+DATASET_URL = "https://archive.ics.uci.edu/static/public/501/beijing+multi+site+air+quality+data.zip"
 RAW_DIR = Path("data/raw")
 ARCHIVE = RAW_DIR / "beijing-air-quality.zip"
 

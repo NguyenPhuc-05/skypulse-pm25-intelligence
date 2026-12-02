@@ -10,7 +10,20 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
-STATIONS = ["Aotizhongxin", "Changping", "Dingling", "Dongsi", "Guanyuan", "Gucheng", "Huairou", "Nongzhanguan", "Shunyi", "Tiantan", "Wanliu", "Wanshouxigong"]
+STATIONS = [
+    "Aotizhongxin",
+    "Changping",
+    "Dingling",
+    "Dongsi",
+    "Guanyuan",
+    "Gucheng",
+    "Huairou",
+    "Nongzhanguan",
+    "Shunyi",
+    "Tiantan",
+    "Wanliu",
+    "Wanshouxigong",
+]
 session_id = str(uuid.uuid4())
 events: deque[dict] = deque(maxlen=240)
 clients: set[WebSocket] = set()
@@ -21,15 +34,31 @@ def make_event(index: int) -> dict:
     source_time = datetime.now(UTC) - timedelta(hours=max(0, 30 - index))
     observations = []
     for station_index, station in enumerate(STATIONS):
-        pm25 = max(3, 46 + station_index * 2 + 16 * math.sin((index + station_index) / 5) + random.uniform(-4, 4))
-        observations.append({
-            "station": station,
-            "pm25": round(pm25, 2), "pm10": round(pm25 * 1.35, 2), "so2": 9,
-            "no2": 28 + station_index, "co": 720 + station_index * 10, "o3": 42,
-            "temperature": 18 + 4 * math.sin(index / 12), "pressure": 1013,
-            "dew_point": 7, "rain": 0, "wind_speed": 2.3,
-        })
-    return {"session_id": session_id, "sequence": index, "source_datetime": source_time.isoformat(), "observations": observations}
+        pm25 = max(
+            3, 46 + station_index * 2 + 16 * math.sin((index + station_index) / 5) + random.uniform(-4, 4)
+        )
+        observations.append(
+            {
+                "station": station,
+                "pm25": round(pm25, 2),
+                "pm10": round(pm25 * 1.35, 2),
+                "so2": 9,
+                "no2": 28 + station_index,
+                "co": 720 + station_index * 10,
+                "o3": 42,
+                "temperature": 18 + 4 * math.sin(index / 12),
+                "pressure": 1013,
+                "dew_point": 7,
+                "rain": 0,
+                "wind_speed": 2.3,
+            }
+        )
+    return {
+        "session_id": session_id,
+        "sequence": index,
+        "source_datetime": source_time.isoformat(),
+        "observations": observations,
+    }
 
 
 @asynccontextmanager
