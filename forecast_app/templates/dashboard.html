@@ -43,8 +43,8 @@
     </div>
   </header>
 
-  <main>
-    <section class="hero" id="overview">
+  <main id="workspace">
+    <section class="hero" id="overview" data-screen="overview">
       <div class="hero-copy">
         <p class="eyebrow"><span></span> 12 TRẠM · DỰ BÁO PM2.5 TRƯỚC 1 GIỜ</p>
         <h1>Nhìn thấy chất lượng<br>không khí <em>trước một giờ.</em></h1>
@@ -72,14 +72,14 @@
       </div>
     </section>
 
-    <section class="system-strip" aria-label="Trạng thái hệ thống">
+    <section class="system-strip" data-screen="overview" aria-label="Trạng thái hệ thống">
       <article><span class="system-icon cloud-icon">◌</span><div><small>Nguồn quan trắc</small><strong id="sourceStatus">Đang kết nối</strong></div></article>
       <article><span class="system-icon db-icon">◇</span><div><small>PostgreSQL</small><strong id="databaseStatus">Sẵn sàng</strong></div></article>
       <article><span class="system-icon model-icon">✦</span><div><small>Mô hình</small><strong id="modelStatus">Đang nạp</strong></div></article>
       <article><span class="system-icon time-icon">◷</span><div><small>Cập nhật gần nhất</small><strong id="lastUpdate">--:--:--</strong></div></article>
     </section>
 
-    <section class="dashboard-section" id="stations">
+    <section class="dashboard-section" id="stations" data-screen="stations" hidden>
       <div class="section-heading">
         <div><p class="eyebrow"><span></span> LIVE FORECAST</p><h2>Không khí qua từng trạm đo</h2></div>
         <label class="station-select-wrap">Trạm đang xem
@@ -138,7 +138,7 @@
       </article>
     </section>
 
-    <section class="model-section" id="model">
+    <section class="model-section" id="model" data-screen="model" hidden>
       <div class="section-heading inverse">
         <div><p class="eyebrow"><span></span> MODEL CARD</p><h2>Minh bạch từ dữ liệu đến quyết định</h2></div>
         <span class="model-version" id="modelVersion">pm25-ensemble-v1</span>
@@ -150,30 +150,43 @@
         <article class="model-card metric-card"><span class="model-number">04</span><small>TEST RMSE</small><h3 id="modelRmse">--</h3><p>µg/m³ · cập nhật theo artifact huấn luyện hiện hành.</p></article>
       </div>
     </section>
-    <section class="card live-board" id="board">
-      <h2>Bảng PM2.5 trực tuyến</h2>
+    <section class="live-board" id="board" data-screen="board" hidden>
+      <h1>Bảng PM2.5 trực tuyến</h1>
       <p id="boardStatus">Đăng nhập để theo dõi số liệu theo trạm.</p>
+      <dl class="panel-grid board-summary" id="boardSummary"></dl>
+      <div class="panel-controls">
+      <label>Sắp xếp <select id="boardSort"><option value="station">Tên trạm</option><option value="pm25">PM2.5 cao nhất</option><option value="delta">Dự báo tăng mạnh nhất</option></select></label>
       <button id="boardPause" type="button" aria-pressed="false">Tạm dừng bảng</button>
+      </div>
       <div id="boardRows" class="board-rows"></div>
     </section>
-    <section class="card workspace-panel" id="profile" hidden>
-      <h2>Hồ sơ</h2>
-      <p id="profileEmail"></p>
-      <p id="profileRole"></p>
-      <p id="profileId"></p>
-      <button id="logoutButton" type="button">Đăng xuất</button>
+    <section class="workspace-panel" id="profile" data-screen="profile" hidden>
+      <header class="panel-hero"><span class="panel-avatar" id="profileAvatar" aria-hidden="true">?</span><div><h1>Hồ sơ tài khoản</h1><p id="profileEmail"></p></div></header>
+      <dl class="panel-grid">
+        <div class="panel-item"><dt>Vai trò</dt><dd id="profileRole"></dd></div>
+        <div class="panel-item"><dt>Mã người dùng</dt><dd id="profileId"></dd></div>
+        <div class="panel-item"><dt>Đăng nhập</dt><dd>Identity SSO</dd></div>
+      </dl>
+      <button class="panel-action" id="logoutButton" type="button">Đăng xuất</button>
     </section>
-    <section class="card workspace-panel" id="admin" hidden>
-      <h2>Quản trị SkyPulse</h2>
-      <p>Theo dõi phiên nguồn và độ sẵn sàng của các trạm.</p>
-      <button id="adminRefresh" type="button">Làm mới trạng thái</button>
-      <div id="adminDetails" role="status"></div>
+    <section class="workspace-panel" id="admin" data-screen="admin" hidden>
+      <header class="panel-hero panel-hero-split"><div><h1>Quản trị SkyPulse</h1><p>Trạng thái tiếp nhận và xử lý dữ liệu DA3-0</p></div>
+      <button class="panel-action" id="adminRefresh" type="button">Làm mới trạng thái</button></header>
+      <p id="adminMessage" role="status"></p>
+      <dl class="panel-grid" id="adminDetails"></dl>
+      <h2>Độ sâu dữ liệu theo trạm</h2>
+      <p>Cần ít nhất 25 quan trắc để chạy dự báo.</p>
+      <div class="table-scroll"><table class="station-health"><thead><tr><th scope="col">Trạm</th><th scope="col">Quan trắc trong bộ đệm</th><th scope="col">Dự báo</th></tr></thead><tbody id="adminStations"></tbody></table></div>
     </section>
-    <section class="card workspace-panel" id="about">
-      <h2>Giới thiệu</h2>
-      <p>Nguyễn Xuân Phúc · 24CKDL</p>
-      <p>SkyPulse là dự án học máy dự báo PM2.5 một giờ tới từ chuỗi quan trắc Bắc Kinh. Dữ liệu trên bảng đến từ luồng phát lại, không đại diện cho chất lượng không khí hiện tại.</p>
-      <a href="https://github.com/NguyenPhuc-05">GitHub của tác giả</a>
+    <section class="workspace-panel" id="about" data-screen="about" hidden>
+      <header class="panel-hero"><span class="panel-avatar" aria-hidden="true">XP</span><div><h1>Nguyễn Xuân Phúc</h1><p>Sinh viên ngành Khoa học Dữ liệu · Lớp 24CKDL</p></div></header>
+      <div class="panel-grid about-grid">
+        <article class="panel-item"><h2>Trường và khoa</h2><p>Trường Đại học Sư phạm, Đại học Đà Nẵng</p><p>Khoa Toán – Tin</p></article>
+        <article class="panel-item"><h2>Môn học</h2><p>Học máy nâng cao</p><p>Dự án 3 · Dự báo PM2.5</p></article>
+        <article class="panel-item"><h2>Giảng viên hướng dẫn</h2><p>TS. Phan Trần Đức Minh</p></article>
+        <article class="panel-item"><h2>Mã nguồn</h2><a href="https://github.com/NguyenPhuc-05/skypulse-pm25-intelligence">SkyPulse trên GitHub</a></article>
+      </div>
+      <article class="panel-item about-project"><h2>Về SkyPulse</h2><p>SkyPulse dự báo PM2.5 một giờ tới tại 12 trạm Bắc Kinh. DA3-0 phát lại dữ liệu lịch sử để minh họa cách hệ thống xử lý luồng quan trắc.</p></article>
     </section>
   </main>
 

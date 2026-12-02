@@ -21,6 +21,7 @@ document.addEventListener('DOMContentLoaded', bootstrap);
 
 async function bootstrap() {
   bindEvents();
+  updateNavigation();
   try {
     state.config = await fetchJSON('/api/v1/config', false);
     await updatePublicHealth();
@@ -37,11 +38,19 @@ async function bootstrap() {
 }
 
 function bindEvents() {
-  ui('profileButton').addEventListener('click', () => state.user ? location.assign('#profile') : openAuth());
+  ui('profileButton').addEventListener('click', () => state.user ? openScreen('profile') : openAuth());
   ui('logoutButton').addEventListener('click', logoutPrompt);
-  ui('adminLink').addEventListener('click', loadAdmin);
   ui('adminRefresh').addEventListener('click', loadAdmin);
-  window.addEventListener('hashchange', updateNavigation);
+  window.addEventListener('hashchange', () => updateNavigation(true));
+  window.addEventListener('popstate', () => updateNavigation(true));
+  document.querySelectorAll('.main-nav a, .brand').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      openScreen(link.hash.slice(1));
+    });
+  });
+  ui('boardSort').addEventListener('change', renderBoard);
   ui('boardPause').addEventListener('click', () => {
     state.boardPaused = !state.boardPaused;
     ui('boardPause').setAttribute('aria-pressed', String(state.boardPaused));
@@ -54,7 +63,7 @@ function bindEvents() {
   ui('stationSelect').addEventListener('change', async (event) => {
     state.station = event.target.value;
     renderSelectedStation();
-    await loadHistory();
+    if (ui('workspace').dataset.activeScreen === 'stations') await loadHistory();
   });
 }
 
@@ -124,23 +133,55 @@ function closeAuth() { ui('authOverlay').classList.remove('open'); }
 async function loadProfile() {
   state.user = await fetchJSON('/api/v1/profile');
   ui('profileInitial').textContent = (state.user.email || '?')[0].toUpperCase();
+  ui('profileAvatar').textContent = ui('profileInitial').textContent;
   ui('profileEmail').textContent = state.user.email || '—';
   ui('profileId').textContent = state.user.id;
   ui('profileRole').textContent = state.user.is_owner ? 'Quản trị viên' : 'Người dùng';
-  ui('profile').hidden = ui('profileLink').hidden = false;
-  ui('admin').hidden = ui('adminLink').hidden = !state.user.is_owner;
+  ui('profileLink').hidden = false;
+  ui('adminLink').hidden = !state.user.is_owner;
   updateNavigation();
-  if (location.hash === '#admin' && state.user.is_owner) await loadAdmin();
 }
 
-function updateNavigation() {
-  document.querySelectorAll('.main-nav a').forEach((link) => {
-    link.classList.toggle('active', link.hash === (location.hash || '#overview'));
+function openScreen(screen) {
+  if (location.hash !== `#${screen}`) history.pushState(null, '', `#${screen}`);
+  updateNavigation(true);
+}
+
+function updateNavigation(resetScroll = false) {
+  const links = [...document.querySelectorAll('.main-nav a')];
+  const requested = links.find((link) => !link.hidden && link.hash === location.hash);
+  const screen = requested?.hash.slice(1) || 'overview';
+  const changed = ui('workspace').dataset.activeScreen !== screen;
+  ui('workspace').dataset.activeScreen = screen;
+  document.querySelectorAll('[data-screen]').forEach((panel) => {
+    panel.hidden = panel.dataset.screen !== screen;
   });
+  links.forEach((link) => {
+    const active = link.hash === `#${screen}`;
+    link.classList.toggle('active', active);
+    if (active) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+  if (resetScroll && changed) window.scrollTo({ top: 0, behavior: 'instant' });
+  if (changed && screen === 'admin') void loadAdmin();
+  if (changed && screen === 'stations') void loadHistory();
+  if (changed && screen === 'board') renderBoard();
+}
+
+function metricCard(label, value) {
+  const card = document.createElement('div');
+  card.className = 'panel-item';
+  const name = document.createElement('dt');
+  name.textContent = label;
+  const reading = document.createElement('dd');
+  reading.textContent = value;
+  card.append(name, reading);
+  return card;
 }
 
 async function loadAdmin() {
   const token = state.token;
+  ui('adminMessage').textContent = 'Đang kiểm tra…';
   try {
     const data = await fetchJSON('/api/v1/admin/overview');
     if (token !== state.token) return;
@@ -148,16 +189,19 @@ async function loadAdmin() {
       ['Kết nối', humanStatus(data.consumer_status)],
       ['Phiên nguồn', data.source_session_id ?? '—'],
       ['Gói dữ liệu', data.last_sequence ?? '—'],
-      ['Trạm sẵn sàng', data.buffer_ready_stations],
-      ...Object.entries(data.buffer_depths),
+      ['Trạm sẵn sàng', `${data.buffer_ready_stations}/${data.station_count}`],
     ];
-    ui('adminDetails').replaceChildren(...details.map(([label, value]) => {
-      const row = document.createElement('p');
-      row.textContent = `${label} · ${value}`;
+    ui('adminDetails').replaceChildren(...details.map(([label, value]) => metricCard(label, value)));
+    ui('adminStations').replaceChildren(...Object.entries(data.buffer_depths).map(([station, depth]) => {
+      const row = document.createElement('tr');
+      for (const value of [station, depth, depth >= 25 ? 'Sẵn sàng' : 'Đang tích lũy']) {
+        row.insertCell().textContent = value;
+      }
       return row;
     }));
+    ui('adminMessage').textContent = `Đã kiểm tra lúc ${new Date().toLocaleTimeString('vi-VN')}`;
   } catch (error) {
-    if (token === state.token) ui('adminDetails').textContent = error.message;
+    if (token === state.token) ui('adminMessage').textContent = error.message;
   }
 }
 
@@ -166,12 +210,14 @@ function clearSession() {
   state.user = null;
   state.boardValues.clear();
   ui('profileInitial').textContent = '?';
-  for (const id of ['profile', 'profileLink', 'admin', 'adminLink']) ui(id).hidden = true;
-  for (const id of ['profileEmail', 'profileRole', 'profileId', 'adminDetails', 'boardRows']) ui(id).replaceChildren();
+  for (const id of ['profileLink', 'adminLink']) ui(id).hidden = true;
+  for (const id of ['profileEmail', 'profileRole', 'profileId', 'adminDetails', 'adminStations', 'adminMessage', 'boardRows', 'boardSummary']) ui(id).replaceChildren();
   ui('boardStatus').textContent = 'Đăng nhập để theo dõi số liệu theo trạm.';
   sessionStorage.removeItem('skypulse_token');
   sessionStorage.removeItem('skypulse_user');
   clearInterval(state.timer);
+  if (['#profile', '#admin'].includes(location.hash)) openScreen('overview');
+  else updateNavigation();
 }
 function logoutPrompt() { clearSession(); toast('Đã đăng xuất an toàn'); openAuth(); }
 
@@ -208,8 +254,8 @@ async function refreshAll() {
     renderStations();
     renderSelectedStation();
     renderModel();
-    renderBoard();
-    await loadHistory();
+    if (ui('workspace').dataset.activeScreen === 'board') renderBoard();
+    if (ui('workspace').dataset.activeScreen === 'stations') await loadHistory();
   } catch (error) {
     if (state.token) toast(error.message);
   } finally {
@@ -227,30 +273,56 @@ function renderBoard() {
   ].filter(Boolean).join(' · ');
   if (state.boardPaused) return;
   const forecasts = new Map(state.forecasts.map((row) => [row.station, row.predicted_pm25]));
+  const rows = state.observations.map(({ station, pm25 }) => {
+    const observed = numberOrNull(pm25);
+    const predicted = numberOrNull(forecasts.get(station));
+    return { station, observed, predicted, delta: observed === null || predicted === null ? null : predicted - observed };
+  });
+  const maxReading = rows.filter((row) => row.observed !== null).sort((a, b) => b.observed - a.observed)[0];
+  const maxRise = rows.filter((row) => row.delta > 0).sort((a, b) => b.delta - a.delta)[0];
+  ui('boardSummary').replaceChildren(
+    metricCard('Trạm có số đo', rows.filter((row) => row.observed !== null).length),
+    metricCard('PM2.5 cao nhất', maxReading ? `${maxReading.station} · ${formatNumber(maxReading.observed)}` : '—'),
+    metricCard('Dự báo tăng mạnh nhất', maxRise ? `${maxRise.station} · +${formatNumber(maxRise.delta)}` : '—'),
+  );
+  const sortKey = { pm25: 'observed', delta: 'delta' }[ui('boardSort').value];
+  rows.sort((a, b) => {
+    if (sortKey && a[sortKey] !== b[sortKey]) {
+      if (a[sortKey] === null) return 1;
+      if (b[sortKey] === null) return -1;
+      return b[sortKey] - a[sortKey];
+    }
+    return a.station.localeCompare(b.station);
+  });
   const previous = state.boardValues;
+  const focusedStation = document.activeElement?.dataset.boardStation;
   state.boardValues = new Map();
-  ui('boardRows').replaceChildren(...state.observations.map((observation) => {
-    const { station, pm25 } = observation;
-    const predicted = forecasts.get(station);
-    const value = `${formatNumber(pm25)} → ${formatNumber(predicted)}`;
+  const tiles = rows.map(({ station, observed, predicted, delta }) => {
+    const value = `${formatNumber(observed)} → ${formatNumber(predicted)}`;
     state.boardValues.set(station, value);
     const tile = document.createElement('button');
     tile.type = 'button';
     tile.className = 'board-tile';
+    tile.dataset.boardStation = station;
+    tile.style.setProperty('--station-color', airLevel(observed).color);
     if (previous.has(station) && previous.get(station) !== value) tile.classList.add('board-tile-updated');
     const label = document.createElement('span');
     label.textContent = station;
     const numbers = document.createElement('strong');
     numbers.textContent = value;
     tile.title = 'Quan trắc hiện tại → Dự báo một giờ tới';
-    tile.append(label, numbers);
+    const change = document.createElement('small');
+    change.textContent = delta === null ? 'Đang chờ dự báo' : `Δ sau 1 giờ: ${delta > 0 ? '+' : ''}${formatNumber(delta)} µg/m³`;
+    tile.append(label, numbers, change);
     tile.addEventListener('click', () => {
       ui('stationSelect').value = station;
       ui('stationSelect').dispatchEvent(new Event('change'));
-      location.assign('#stations');
+      openScreen('stations');
     });
     return tile;
-  }));
+  });
+  ui('boardRows').replaceChildren(...tiles);
+  if (focusedStation) tiles.find((tile) => tile.dataset.boardStation === focusedStation)?.focus({ preventScroll: true });
 }
 
 function syncStationSelector() {
@@ -336,9 +408,11 @@ function renderInsight(observed, predicted, depth) {
 }
 
 async function loadHistory() {
-  if (!state.station || !state.token) return;
+  const { station, token } = state;
+  if (!station || !token) return;
   try {
-    const payload = await fetchJSON(`/api/v1/history?station=${encodeURIComponent(state.station)}&limit=72`);
+    const payload = await fetchJSON(`/api/v1/history?station=${encodeURIComponent(station)}&limit=72`);
+    if (station !== state.station || token !== state.token || ui('workspace').dataset.activeScreen !== 'stations') return;
     renderChart(payload.history || []);
   } catch (error) { console.warn(error); }
 }
