@@ -77,9 +77,23 @@ async def test_duplicate_session_and_buffer_recovery(tmp_path: Path):
     assert len(recovered.latest_forecasts()) == 1
 
     assert await state.process_event(event(25, start + timedelta(hours=25))) is False
-    assert await state.process_event(event(1, start + timedelta(hours=27), "session-b")) is True
+    assert await state.process_event(event(1, start + timedelta(hours=26), "session-b")) is True
     assert state.source_session_id == "session-b"
     assert state.status()["buffer_depths"]["Dongsi"] == 1
+    assert await state.history("Dongsi") == []
+    async with database.sessions() as session:
+        old = await session.scalar(select(Forecast).where(
+            Forecast.source_session_id == "session-a",
+            Forecast.source_sequence == 25,
+        ))
+        assert old.actual_pm25 is None
+    for sequence in range(2, 27):
+        assert await state.process_event(event(
+            sequence, start + timedelta(hours=25 + sequence), "session-b"
+        ))
+    history = await state.history("Dongsi")
+    assert history and all(row["source_session_id"] == "session-b" for row in history)
+    assert [row["source_sequence"] for row in history] == sorted(row["source_sequence"] for row in history)
     await database.dispose()
 
 

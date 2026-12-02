@@ -14,6 +14,8 @@
 ## Platform
 
 - [x] Local split-service forecast parity and outage recovery.
+- [x] Rolling MAE reads reconciled forecasts for the active session.
+- [x] History and reconciliation do not mix replay sessions.
 - [ ] Model API deployed independently, shared key and dashboard URL configured on Render.
 - [ ] Split deployment verified against the shared DA3-0 production session.
 

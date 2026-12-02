@@ -368,6 +368,10 @@ async function refreshAll() {
     if (token !== state.token) return;
     state.forecasts = forecastPayload.forecasts || [];
     state.observations = observationPayload.observations || [];
+    if (status.source_session_id !== state.status?.source_session_id) {
+      renderAccuracy();
+      if (state.chart) renderChart([]);
+    }
     state.status = status;
     ui('databaseStatus').textContent = health.database_connected ? 'Sẵn sàng' : 'Mất kết nối';
     if (health.model_api) {
@@ -551,8 +555,9 @@ async function loadHistory() {
       fetchJSON(`/api/v1/accuracy?station=${encodeURIComponent(station)}&window=24`),
     ]);
     if (station !== state.station || token !== state.token || ui('workspace').dataset.activeScreen !== 'stations') return;
-    renderChart(payload.history || []);
-    renderAccuracy(accuracy);
+    if (state.status && payload.source_session_id !== state.status.source_session_id) return;
+    renderChart(payload.history || [], payload.observations || []);
+    renderAccuracy(accuracy.source_session_id === payload.source_session_id ? accuracy : null);
   } catch (error) { console.warn(error); }
 }
 
@@ -563,16 +568,33 @@ function renderAccuracy(accuracy) {
     : 'Đang chờ dự báo được đối chiếu.';
 }
 
-function renderChart(rows) {
+function renderChart(rows, observations = []) {
   if (!window.Chart) return;
-  const labels = rows.map((row) => new Date(row.forecast_time).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }));
+  const timeline = new Map();
+  const at = (timestamp) => {
+    const time = new Date(timestamp).getTime();
+    if (!timeline.has(time)) timeline.set(time, {});
+    return timeline.get(time);
+  };
+  for (const row of rows) {
+    at(row.observation_time).observed = row.observed_pm25;
+    const target = at(row.forecast_time);
+    if (row.actual_pm25 != null) target.observed = row.actual_pm25;
+    Object.assign(target, { forecast: row.predicted_pm25, lower: row.lower_bound, upper: row.upper_bound });
+  }
+  for (const row of observations) at(row.source_datetime).observed = row.pm25;
+  const points = [...timeline].sort(([a], [b]) => a - b);
+  const labels = points.map(([time]) => new Date(time).toLocaleString('vi-VN', {
+    day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai',
+  }));
+  const values = (key) => points.map(([, item]) => item[key] ?? null);
   const data = {
     labels,
     datasets: [
-      { label: 'Quan trắc', data: rows.map((row) => row.actual_pm25 ?? null), borderColor: '#29a8e8', backgroundColor: '#29a8e8', pointRadius: 2, tension: .32, spanGaps: true },
-      { label: 'Dự báo', data: rows.map((row) => row.predicted_pm25), borderColor: '#12b981', backgroundColor: '#12b981', pointRadius: 1.5, borderDash: [5, 4], tension: .32 },
-      { label: 'Cận trên ± RMSE test', data: rows.map((row) => row.upper_bound), borderWidth: 0, pointRadius: 0, backgroundColor: 'rgba(18,185,129,.10)', fill: '+1' },
-      { label: 'Cận dưới ± RMSE test', data: rows.map((row) => row.lower_bound), borderWidth: 0, pointRadius: 0, backgroundColor: 'rgba(18,185,129,.10)', fill: false },
+      { label: 'Quan trắc', data: values('observed'), borderColor: '#29a8e8', backgroundColor: '#29a8e8', pointRadius: 2, tension: .32 },
+      { label: 'Dự báo', data: values('forecast'), borderColor: '#12b981', backgroundColor: '#12b981', pointRadius: 1.5, borderDash: [5, 4], tension: .32 },
+      { label: 'Cận trên ± RMSE test', data: values('upper'), borderWidth: 0, pointRadius: 0, backgroundColor: 'rgba(18,185,129,.10)', fill: '+1' },
+      { label: 'Cận dưới ± RMSE test', data: values('lower'), borderWidth: 0, pointRadius: 0, backgroundColor: 'rgba(18,185,129,.10)', fill: false },
     ],
   };
   const options = { responsive: true, maintainAspectRatio: false, interaction: { intersect: false, mode: 'index' }, plugins: { legend: { display: false }, tooltip: { backgroundColor: '#073f4c', padding: 12 } }, scales: { x: { grid: { display: false }, ticks: { color: '#78929a', maxTicksLimit: 8, font: { size: 9 } } }, y: { beginAtZero: true, grid: { color: 'rgba(8,67,78,.07)' }, ticks: { color: '#78929a', font: { size: 9 } }, title: { display: true, text: 'PM2.5 (µg/m³)', color: '#78929a', font: { size: 9 } } } } };

@@ -228,8 +228,14 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         limit: int = Query(default=120, ge=1, le=500),
         _user: dict = Depends(get_current_user),
     ):
-        records = await _state(request).history(station, limit)
-        return {"count": len(records), "history": records}
+        runtime = _state(request)
+        session_id = runtime.source_session_id
+        records = await runtime.history(station, limit, source_session_id=session_id) if session_id else []
+        observations = await runtime.observation_history(station, limit, session_id) if station and session_id else []
+        return {
+            "count": len(records), "history": records,
+            "observations": observations, "source_session_id": session_id,
+        }
 
     return app
 

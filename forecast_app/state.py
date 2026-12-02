@@ -217,7 +217,7 @@ class RealtimeState:
                     )
                 )
 
-                await self._resolve_actuals(db_session, normalized_rows)
+                await self._resolve_actuals(db_session, session_id, normalized_rows)
 
                 forecast_rows = []
                 for station, buffer in self.buffers.items():
@@ -375,18 +375,32 @@ class RealtimeState:
             for forecast in forecasts:
                 self.latest_by_station[forecast.station] = self._forecast_to_dict(forecast)
 
-    async def history(self, station: str | None, limit: int = 120) -> list[dict]:
-        query = select(Forecast)
+    async def history(self, station: str | None, limit: int = 120, *, source_session_id: str | None = None) -> list[dict]:
+        query = select(Forecast).where(
+            Forecast.source_session_id == (source_session_id or self.source_session_id)
+        )
         if station:
             query = query.where(Forecast.station == station)
-        query = query.order_by(desc(Forecast.forecast_time)).limit(min(limit, 500))
+        query = query.order_by(Forecast.source_sequence.desc(), Forecast.id.desc()).limit(min(limit, 500))
         async with self.database.sessions() as session:
             rows = (await session.scalars(query)).all()
         return [self._forecast_to_dict(item) for item in reversed(rows)]
 
+    async def observation_history(self, station: str, limit: int, source_session_id: str | None) -> list[dict]:
+        query = (
+            select(Observation)
+            .where(Observation.source_session_id == source_session_id, Observation.station == station)
+            .order_by(Observation.source_sequence.desc())
+            .limit(limit)
+        )
+        async with self.database.sessions() as session:
+            rows = (await session.scalars(query)).all()
+        return [self._observation_to_row(item) for item in reversed(rows)]
+
     async def accuracy(self, station: str | None, window: int = 24) -> dict:
+        source_session_id = self.source_session_id
         query = select(Forecast).where(
-            Forecast.source_session_id == self.source_session_id,
+            Forecast.source_session_id == source_session_id,
             Forecast.actual_pm25.is_not(None),
         )
         if station:
@@ -399,6 +413,7 @@ class RealtimeState:
         return {
             "station": station,
             "window": window,
+            "source_session_id": source_session_id,
             "count": count,
             "mae": sum(errors) / count if count else None,
             "rmse": sqrt(sum(error**2 for error in errors) / count) if count else None,
@@ -433,7 +448,7 @@ class RealtimeState:
             "latest_forecast_at": latest_forecast,
         }
 
-    async def _resolve_actuals(self, session, rows: list[dict]) -> None:
+    async def _resolve_actuals(self, session, session_id: str, rows: list[dict]) -> None:
         actuals = {row["station"]: float(row["pm25"]) for row in rows if row.get("pm25") is not None}
         if not actuals:
             return
@@ -441,6 +456,7 @@ class RealtimeState:
         forecasts = (
             await session.scalars(
                 select(Forecast).where(
+                    Forecast.source_session_id == session_id,
                     Forecast.station.in_(actuals),
                     Forecast.forecast_time == source_time,
                     Forecast.actual_pm25.is_(None),
