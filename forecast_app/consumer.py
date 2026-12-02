@@ -6,6 +6,7 @@ import logging
 
 import httpx
 import websockets
+from websockets.exceptions import WebSocketException
 
 from forecast_app.config import Settings
 from forecast_app.state import RealtimeState
@@ -71,7 +72,14 @@ async def consume_forever(state: RealtimeState, settings: Settings) -> None:
             await state.mark_consumer("stopped", connected=False)
             raise
         except Exception as exc:  # Consumer must recover from network/schema errors.
-            logger.exception("Observation consumer failed")
+            if isinstance(exc, (OSError, TimeoutError, WebSocketException)):
+                logger.warning(
+                    "Observation source disconnected (%s); retrying in %ss",
+                    type(exc).__name__,
+                    delay,
+                )
+            else:
+                logger.exception("Observation consumer failed")
             await state.mark_consumer(
                 "reconnecting",
                 connected=False,

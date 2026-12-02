@@ -14,6 +14,12 @@ projects:
             startCommand: uvicorn scripts.local_observation_simulator:app --host 0.0.0.0 --port $PORT
             healthCheckPath: /health
             autoDeployTrigger: checksPass
+            buildFilter:
+              paths:
+                - scripts/local_observation_simulator.py
+                - requirements-simulator.txt
+                - .python-version
+                - render.yaml
 
           - type: web
             name: skypulse-api
@@ -25,6 +31,13 @@ projects:
             startCommand: uvicorn forecast_app.main:app --host 0.0.0.0 --port $PORT
             healthCheckPath: /health
             autoDeployTrigger: checksPass
+            buildFilter:
+              paths:
+                - forecast_app/**
+                - artifacts/**
+                - requirements.txt
+                - .python-version
+                - render.yaml
             envVars:
               - key: ENVIRONMENT
                 value: production

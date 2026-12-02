@@ -40,4 +40,5 @@ Validated on 2026-12-02 during the local and GitHub CI review.
 - A production login-contract check from the SkyPulse origin reached Identity and returned the expected invalid-credentials response for a synthetic account. This confirms the client ID and CORS path without creating a user or using real credentials.
 - Initial Identity, SkyPulse API and simulator smoke checks had no error-level Render logs. Active DA1/DA2 API services remained unsuspended and had no error-level logs.
 - A rolling-deploy duplicate race found during the final documentation deploy was removed with atomic conflict-safe inserts for observations and forecasts. The regression test simulates a stale second instance and verifies exactly one row per unique event/model key.
+- Expected WebSocket disconnects are logged as retry warnings rather than application errors. Blueprint build filters keep API-only and documentation changes from restarting the observation simulator.
 - PostgreSQL remains private-only. The current Render Free database is scheduled to expire on 2027-01-01 unless upgraded or migrated.
