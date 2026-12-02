@@ -1,0 +1,118 @@
+{
+  "model_name": "random_forest",
+  "model_version": "random_forest-v1",
+  "dataset_sha256": "b32b49d318cc961cdf28c678c8c7ad705a0cc54e18f2ac0b5f97ab0cede189d3",
+  "split": {
+    "train_end": "2015-12-31 23:00:00",
+    "valid_end": "2016-08-31 23:00:00",
+    "train_rows": 278497,
+    "valid_rows": 68536,
+    "test_rows": 50418
+  },
+  "validation": {
+    "persistence_baseline": {
+      "mae": 14.111021944671414,
+      "rmse": 27.665798730563036,
+      "r2": 0.8158929833927533
+    },
+    "random_forest": {
+      "mae": 8.572976988676432,
+      "rmse": 17.08464607614718,
+      "r2": 0.9297904988851465,
+      "inference_seconds": 0.0999,
+      "fit_seconds": 38.51
+    },
+    "extra_trees": {
+      "mae": 8.645681616616068,
+      "rmse": 17.694726123085665,
+      "r2": 0.9246867126780898,
+      "inference_seconds": 0.1084,
+      "fit_seconds": 27.354
+    },
+    "hist_gradient_boosting": {
+      "mae": 8.610200141823254,
+      "rmse": 17.294664945969128,
+      "r2": 0.9280537405162338,
+      "inference_seconds": 0.2591,
+      "fit_seconds": 4.257
+    },
+    "voting_ensemble": {
+      "mae": 8.50702266392709,
+      "rmse": 17.19657509288336,
+      "r2": 0.9288675388697288,
+      "inference_seconds": 1.0447,
+      "fit_seconds": 81.359
+    }
+  },
+  "test": {
+    "mae": 10.685910697651844,
+    "rmse": 21.09078664818884,
+    "r2": 0.9546328007091232,
+    "inference_seconds": 0.2584
+  },
+  "per_station_test": {
+    "Aotizhongxin": {
+      "mae": 10.664638829810798,
+      "rmse": 19.949032702328953,
+      "rows": 4303
+    },
+    "Changping": {
+      "mae": 10.929948992786668,
+      "rmse": 20.31661409558184,
+      "rows": 4290
+    },
+    "Dingling": {
+      "mae": 9.191847960573243,
+      "rmse": 17.842715750263928,
+      "rows": 4121
+    },
+    "Dongsi": {
+      "mae": 11.656977932352017,
+      "rmse": 23.219511609447895,
+      "rows": 4179
+    },
+    "Guanyuan": {
+      "mae": 11.345289462445452,
+      "rmse": 21.65647809853026,
+      "rows": 4246
+    },
+    "Gucheng": {
+      "mae": 11.021546984784448,
+      "rmse": 22.508061810675276,
+      "rows": 4223
+    },
+    "Huairou": {
+      "mae": 8.973945949571467,
+      "rmse": 19.73385073896132,
+      "rows": 4218
+    },
+    "Nongzhanguan": {
+      "mae": 10.977992687436515,
+      "rmse": 21.250846881436324,
+      "rows": 4257
+    },
+    "Shunyi": {
+      "mae": 11.24181395547313,
+      "rmse": 21.766298025783843,
+      "rows": 3719
+    },
+    "Tiantan": {
+      "mae": 10.783284779291494,
+      "rmse": 19.74547063855635,
+      "rows": 4305
+    },
+    "Wanliu": {
+      "mae": 10.011096941289017,
+      "rmse": 19.968991823504005,
+      "rows": 4307
+    },
+    "Wanshouxigong": {
+      "mae": 11.4680128951234,
+      "rmse": 24.37456682234269,
+      "rows": 4250
+    }
+  },
+  "artifact_bytes": 13540824,
+  "feature_count": 32,
+  "fast_mode": false
+}

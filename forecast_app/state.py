@@ -1,0 +1,327 @@
+from __future__ import annotations
+
+import asyncio
+from collections import defaultdict, deque
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+from sqlalchemy import desc, select
+
+from forecast_app.config import Settings
+from forecast_app.db import Database
+from forecast_app.features import MEASUREMENT_COLUMNS, build_latest_feature
+from forecast_app.model_service import ModelService
+from forecast_app.models import ConsumerCheckpoint, Forecast, Observation, utcnow
+
+SOURCE_FIELD_MAP = {
+    "PM2.5": "pm25",
+    "PM10": "pm10",
+    "SO2": "so2",
+    "NO2": "no2",
+    "CO": "co",
+    "O3": "o3",
+    "TEMP": "temperature",
+    "PRES": "pressure",
+    "DEWP": "dew_point",
+    "RAIN": "rain",
+    "WSPM": "wind_speed",
+    "wd": "wind_direction",
+}
+
+
+def _utc_datetime(value: object, timezone_name: str) -> datetime:
+    timestamp = pd.Timestamp(value)
+    if timestamp.tzinfo is None:
+        timestamp = timestamp.tz_localize(ZoneInfo(timezone_name))
+    return timestamp.tz_convert(UTC).to_pydatetime()
+
+
+def _float_or_none(value: object) -> float | None:
+    if value is None or pd.isna(value):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+class RealtimeState:
+    def __init__(
+        self,
+        database: Database,
+        model: ModelService,
+        settings: Settings,
+    ) -> None:
+        self.database = database
+        self.model = model
+        self.settings = settings
+        self.buffers: dict[str, deque[dict]] = defaultdict(
+            lambda: deque(maxlen=settings.buffer_hours + 1)
+        )
+        self.latest_by_station: dict[str, dict] = {}
+        self.source_session_id: str | None = None
+        self.last_sequence: int | None = None
+        self.consumer_connected = False
+        self.consumer_status = "starting"
+        self.last_event_at: datetime | None = None
+        self.last_error: str | None = None
+        self.lock = asyncio.Lock()
+
+    async def restore(self) -> None:
+        cutoff = utcnow() - timedelta(hours=self.settings.buffer_hours + 6)
+        async with self.database.sessions() as session:
+            observations = (
+                await session.scalars(
+                    select(Observation)
+                    .where(Observation.source_datetime >= cutoff)
+                    .order_by(Observation.source_datetime)
+                )
+            ).all()
+            for item in observations:
+                self.buffers[item.station].append(self._observation_to_row(item))
+
+            latest_forecasts = (
+                await session.scalars(
+                    select(Forecast).order_by(desc(Forecast.observation_time)).limit(100)
+                )
+            ).all()
+            for forecast in latest_forecasts:
+                self.latest_by_station.setdefault(
+                    forecast.station,
+                    self._forecast_to_dict(forecast),
+                )
+
+            checkpoint = await session.get(ConsumerCheckpoint, 1)
+            if checkpoint:
+                self.source_session_id = checkpoint.source_session_id
+                self.last_sequence = checkpoint.last_sequence
+                self.consumer_status = "restored"
+                self.last_event_at = checkpoint.last_event_at
+                self.last_error = checkpoint.last_error
+
+    async def mark_consumer(
+        self,
+        status: str,
+        *,
+        connected: bool,
+        error: str | None = None,
+    ) -> None:
+        self.consumer_status = status
+        self.consumer_connected = connected
+        self.last_error = error
+        async with self.database.sessions() as session:
+            checkpoint = await session.get(ConsumerCheckpoint, 1)
+            if checkpoint is None:
+                checkpoint = ConsumerCheckpoint(id=1)
+                session.add(checkpoint)
+            checkpoint.status = status
+            checkpoint.connected = connected
+            checkpoint.last_error = error
+            checkpoint.updated_at = utcnow()
+            await session.commit()
+
+    async def process_event(self, event: dict) -> bool:
+        session_id = str(event.get("session_id") or event.get("sessionId") or "unknown")
+        sequence = int(event.get("sequence", 0))
+        source_time = _utc_datetime(
+            event.get("source_datetime") or event.get("timestamp") or utcnow(),
+            self.settings.model_timezone,
+        )
+        payload = event.get("observations") or event.get("data") or []
+        if isinstance(payload, dict):
+            payload = payload.get("observations", [])
+        if not payload:
+            return False
+
+        async with self.lock:
+            if session_id != self.source_session_id:
+                self.buffers.clear()
+                self.source_session_id = session_id
+                self.last_sequence = None
+            if self.last_sequence is not None and sequence <= self.last_sequence:
+                return False
+
+            normalized_rows = [
+                self._normalize_observation(item, source_time)
+                for item in payload
+                if item.get("station") or item.get("station_name")
+            ]
+            async with self.database.sessions() as db_session:
+                for row in normalized_rows:
+                    exists = await db_session.scalar(
+                        select(Observation.id).where(
+                            Observation.source_session_id == session_id,
+                            Observation.source_sequence == sequence,
+                            Observation.station == row["station"],
+                        )
+                    )
+                    if exists is None:
+                        observation_values = {
+                            key: value for key, value in row.items() if key != "raw_payload"
+                        }
+                        db_session.add(
+                            Observation(
+                                source_session_id=session_id,
+                                source_sequence=sequence,
+                                raw_payload=row["raw_payload"],
+                                **observation_values,
+                            )
+                        )
+                    buffer_row = {key: value for key, value in row.items() if key != "raw_payload"}
+                    self.buffers[row["station"]].append(buffer_row)
+                    await self._resolve_actual(db_session, row)
+
+                await db_session.flush()
+                for station, buffer in self.buffers.items():
+                    feature = build_latest_feature(
+                        pd.DataFrame(buffer),
+                        timezone_name=self.settings.model_timezone,
+                    )
+                    if feature is None:
+                        continue
+                    prediction = self.model.predict([feature])[0]
+                    forecast = Forecast(
+                        source_session_id=session_id,
+                        source_sequence=sequence,
+                        station=station,
+                        observation_time=source_time,
+                        forecast_time=source_time
+                        + timedelta(hours=self.settings.forecast_horizon),
+                        observed_pm25=_float_or_none(feature.get("pm25")),
+                        predicted_pm25=prediction["prediction"],
+                        lower_bound=prediction["lower_bound"],
+                        upper_bound=prediction["upper_bound"],
+                        horizon_hours=self.settings.forecast_horizon,
+                        model_version=self.model.model_version,
+                    )
+                    exists = await db_session.scalar(
+                        select(Forecast.id).where(
+                            Forecast.source_session_id == session_id,
+                            Forecast.source_sequence == sequence,
+                            Forecast.station == station,
+                            Forecast.model_version == self.model.model_version,
+                        )
+                    )
+                    if exists is None:
+                        db_session.add(forecast)
+                    self.latest_by_station[station] = self._forecast_to_dict(forecast)
+
+                checkpoint = await db_session.get(ConsumerCheckpoint, 1)
+                if checkpoint is None:
+                    checkpoint = ConsumerCheckpoint(id=1)
+                    db_session.add(checkpoint)
+                checkpoint.source_session_id = session_id
+                checkpoint.last_sequence = sequence
+                checkpoint.connected = True
+                checkpoint.status = "streaming"
+                checkpoint.last_event_at = utcnow()
+                checkpoint.last_error = None
+                await db_session.commit()
+
+            self.last_sequence = sequence
+            self.last_event_at = utcnow()
+            self.consumer_status = "streaming"
+            self.consumer_connected = True
+            self.last_error = None
+            return True
+
+    async def history(self, station: str | None, limit: int = 120) -> list[dict]:
+        query = select(Forecast)
+        if station:
+            query = query.where(Forecast.station == station)
+        query = query.order_by(desc(Forecast.forecast_time)).limit(min(limit, 500))
+        async with self.database.sessions() as session:
+            rows = (await session.scalars(query)).all()
+        return [self._forecast_to_dict(item) for item in reversed(rows)]
+
+    def latest_forecasts(self, station: str | None = None) -> list[dict]:
+        if station:
+            item = self.latest_by_station.get(station)
+            return [item] if item else []
+        return sorted(self.latest_by_station.values(), key=lambda item: item["station"])
+
+    def latest_observations(self) -> list[dict]:
+        return [
+            list(buffer)[-1]
+            for _, buffer in sorted(self.buffers.items())
+            if buffer
+        ]
+
+    def status(self) -> dict:
+        ready = sum(len(buffer) >= 25 for buffer in self.buffers.values())
+        latest_forecast = max(
+            (item["observation_time"] for item in self.latest_by_station.values()),
+            default=None,
+        )
+        return {
+            "consumer_connected": self.consumer_connected,
+            "consumer_status": self.consumer_status,
+            "source_session_id": self.source_session_id,
+            "last_sequence": self.last_sequence,
+            "last_event_at": self.last_event_at,
+            "last_error": self.last_error,
+            "buffer_ready_stations": ready,
+            "station_count": len(self.buffers),
+            "buffer_depths": {
+                station: len(buffer) for station, buffer in sorted(self.buffers.items())
+            },
+            "latest_forecast_at": latest_forecast,
+        }
+
+    async def _resolve_actual(self, session, row: dict) -> None:
+        forecasts = (
+            await session.scalars(
+                select(Forecast).where(
+                    Forecast.station == row["station"],
+                    Forecast.forecast_time == row["source_datetime"],
+                    Forecast.actual_pm25.is_(None),
+                )
+            )
+        ).all()
+        actual = row.get("pm25")
+        if actual is None:
+            return
+        for forecast in forecasts:
+            forecast.actual_pm25 = float(actual)
+            forecast.absolute_error = abs(float(actual) - forecast.predicted_pm25)
+
+    @staticmethod
+    def _normalize_observation(item: dict, source_time: datetime) -> dict:
+        normalized = {SOURCE_FIELD_MAP.get(key, key): value for key, value in item.items()}
+        row = {
+            "station": str(normalized.get("station") or normalized.get("station_name")),
+            "source_datetime": source_time,
+            "wind_direction": normalized.get("wind_direction"),
+            "raw_payload": item.copy(),
+        }
+        for column in MEASUREMENT_COLUMNS:
+            row[column] = _float_or_none(normalized.get(column))
+        return row
+
+    @staticmethod
+    def _observation_to_row(item: Observation) -> dict:
+        return {
+            "station": item.station,
+            "source_datetime": item.source_datetime,
+            **{column: getattr(item, column) for column in MEASUREMENT_COLUMNS},
+            "wind_direction": item.wind_direction,
+        }
+
+    @staticmethod
+    def _forecast_to_dict(item: Forecast) -> dict:
+        return {
+            "station": item.station,
+            "observation_time": item.observation_time,
+            "forecast_time": item.forecast_time,
+            "observed_pm25": item.observed_pm25,
+            "predicted_pm25": item.predicted_pm25,
+            "lower_bound": item.lower_bound,
+            "upper_bound": item.upper_bound,
+            "actual_pm25": item.actual_pm25,
+            "absolute_error": item.absolute_error,
+            "horizon_hours": item.horizon_hours,
+            "model_version": item.model_version,
+            "source_session_id": item.source_session_id,
+            "source_sequence": item.source_sequence,
+        }

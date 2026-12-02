@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="SkyPulse - nền tảng dự báo PM2.5 realtime cho 12 trạm quan trắc Bắc Kinh.">
+  <title>SkyPulse · PM2.5 Intelligence</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="/static/dashboard.js" defer></script>
+</head>
+<body>
+  <div class="aurora aurora-one" aria-hidden="true"></div>
+  <div class="aurora aurora-two" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="#overview" aria-label="SkyPulse home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" role="img"><path d="M9 30c0-5 4-9 9-9 2-7 12-9 17-3 7 0 10 9 5 13-2 2-5 2-8 2H17c-4 0-8-1-8-3Z"/><path class="pulse" d="m13 37 6-7 5 5 10-13"/></svg>
+      </span>
+      <span><strong>SkyPulse</strong><small>PM2.5 Intelligence</small></span>
+    </a>
+
+    <nav class="main-nav" aria-label="Điều hướng chính">
+      <a class="active" href="#overview">Tổng quan</a>
+      <a href="#stations">Trạm đo</a>
+      <a href="#model">Mô hình</a>
+    </nav>
+
+    <div class="header-actions">
+      <div class="live-pill" id="globalStatus"><span class="status-dot"></span><span>Đang khởi tạo</span></div>
+      <button class="profile-button" id="profileButton" type="button" aria-label="Tài khoản">
+        <span id="profileInitial">?</span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" id="overview">
+      <div class="hero-copy">
+        <p class="eyebrow"><span></span> DỰ BÁO KHÔNG KHÍ THẾ HỆ MỚI</p>
+        <h1>Nhìn thấy chất lượng<br>không khí <em>trước một giờ.</em></h1>
+        <p class="hero-description">Random Forest và ensemble learning biến dòng quan trắc của 12 trạm thành dự báo PM2.5 có thể giải thích, kiểm chứng và phục hồi sau mọi lần khởi động.</p>
+        <div class="hero-meta">
+          <div><strong id="heroStationCount">00</strong><span>trạm đang theo dõi</span></div>
+          <div><strong id="heroBufferReady">00</strong><span>trạm sẵn sàng dự báo</span></div>
+          <div><strong>+1h</strong><span>chân trời dự báo</span></div>
+        </div>
+      </div>
+
+      <div class="air-orbit-card">
+        <div class="orbit-grid" aria-hidden="true"></div>
+        <div class="orbit-ring ring-a"></div>
+        <div class="orbit-ring ring-b"></div>
+        <div class="orbit-core">
+          <span>PM2.5</span>
+          <strong id="heroPm25">--</strong>
+          <small>µg/m³ · hiện tại</small>
+        </div>
+        <div class="orbit-label label-clean"><span></span> Forecast +1h <strong id="heroForecast">--</strong></div>
+        <div class="orbit-label label-confidence"><span></span> Tin cậy <strong id="heroConfidence">--</strong></div>
+        <div class="wind-line wind-one"></div>
+        <div class="wind-line wind-two"></div>
+      </div>
+    </section>
+
+    <section class="system-strip" aria-label="Trạng thái hệ thống">
+      <article><span class="system-icon cloud-icon">◌</span><div><small>Nguồn quan trắc</small><strong id="sourceStatus">Đang kết nối</strong></div></article>
+      <article><span class="system-icon db-icon">◇</span><div><small>PostgreSQL</small><strong id="databaseStatus">Sẵn sàng</strong></div></article>
+      <article><span class="system-icon model-icon">✦</span><div><small>Mô hình</small><strong id="modelStatus">Đang nạp</strong></div></article>
+      <article><span class="system-icon time-icon">◷</span><div><small>Cập nhật gần nhất</small><strong id="lastUpdate">--:--:--</strong></div></article>
+    </section>
+
+    <section class="dashboard-section" id="stations">
+      <div class="section-heading">
+        <div><p class="eyebrow"><span></span> LIVE FORECAST</p><h2>Không khí qua từng trạm đo</h2></div>
+        <label class="station-select-wrap">Trạm đang xem
+          <select id="stationSelect" aria-label="Chọn trạm quan trắc"><option value="">Đang chờ dữ liệu…</option></select>
+        </label>
+      </div>
+
+      <div class="kpi-grid">
+        <article class="kpi-card featured">
+          <div class="kpi-top"><span>Quan trắc hiện tại</span><span class="mini-badge" id="aqiLabel">Đang chờ</span></div>
+          <div class="kpi-value"><strong id="observedPm25">--</strong><span>µg/m³</span></div>
+          <div class="meter"><span id="observedMeter"></span></div>
+          <p id="observedNarrative">Đang tích lũy cửa sổ quan trắc.</p>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-top"><span>Dự báo sau 1 giờ</span><span class="trend-chip" id="forecastTrend">--</span></div>
+          <div class="kpi-value"><strong id="predictedPm25">--</strong><span>µg/m³</span></div>
+          <p>Khoảng dự báo 80%: <b id="predictionInterval">--</b></p>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-top"><span>Sai số gần nhất</span><span class="trend-chip calm">MAE</span></div>
+          <div class="kpi-value"><strong id="latestError">--</strong><span>µg/m³</span></div>
+          <p id="errorNarrative">Sẽ xuất hiện khi dự báo được đối chiếu.</p>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-top"><span>Độ sâu dữ liệu</span><span class="trend-chip calm">24h+</span></div>
+          <div class="kpi-value"><strong id="bufferDepth">0</strong><span>giờ</span></div>
+          <p id="bufferNarrative">Cần ít nhất 25 quan trắc liên tiếp.</p>
+        </article>
+      </div>
+
+      <div class="analysis-grid">
+        <article class="panel chart-panel">
+          <div class="panel-heading">
+            <div><small>DÒNG THỜI GIAN</small><h3>Quan trắc và dự báo</h3></div>
+            <div class="chart-legend"><span class="legend-observed">Quan trắc</span><span class="legend-forecast">Dự báo</span><span class="legend-band">Khoảng 80%</span></div>
+          </div>
+          <div class="chart-wrap"><canvas id="forecastChart" aria-label="Biểu đồ quan trắc và dự báo PM2.5"></canvas></div>
+        </article>
+
+        <aside class="panel insight-panel">
+          <div class="panel-heading"><div><small>SKYPULSE INSIGHT</small><h3>Tín hiệu đáng chú ý</h3></div><span class="spark">✦</span></div>
+          <div class="insight-hero"><span id="insightIcon">◌</span><strong id="insightTitle">Đang đọc bầu trời dữ liệu</strong></div>
+          <p id="insightText">Khi đủ cửa sổ 24 giờ, SkyPulse sẽ diễn giải xu hướng dự báo cho trạm đang chọn.</p>
+          <div class="confidence-block">
+            <div><span>Độ tin cậy vận hành</span><strong id="confidenceText">--</strong></div>
+            <div class="confidence-bar"><span id="confidenceBar"></span></div>
+          </div>
+          <div class="insight-meta"><span>Session</span><code id="sessionId">--</code><span>Sequence</span><code id="sequenceId">--</code></div>
+        </aside>
+      </div>
+
+      <article class="panel station-panel">
+        <div class="panel-heading"><div><small>MẠNG LƯỚI 12 TRẠM</small><h3>Bản đồ nhịp thở đô thị</h3></div><span class="updated-label" id="stationUpdated">Chưa có dữ liệu</span></div>
+        <div class="station-grid" id="stationGrid"><div class="empty-state">Đang chờ Observation Simulator gửi dữ liệu…</div></div>
+      </article>
+    </section>
+
+    <section class="model-section" id="model">
+      <div class="section-heading inverse">
+        <div><p class="eyebrow"><span></span> MODEL CARD</p><h2>Minh bạch từ dữ liệu đến quyết định</h2></div>
+        <span class="model-version" id="modelVersion">pm25-ensemble-v1</span>
+      </div>
+      <div class="model-grid">
+        <article class="model-card primary-model"><span class="model-number">01</span><small>THUẬT TOÁN CHỦ LỰC</small><h3 id="modelName">Ensemble Learning</h3><p>Random Forest, Extra Trees và gradient boosting được chọn bằng validation theo thời gian.</p></article>
+        <article class="model-card"><span class="model-number">02</span><small>FEATURE CONTRACT</small><h3><span id="featureCount">--</span> biến đầu vào</h3><p>Feature realtime và training dùng chung một implementation để loại bỏ training-serving skew.</p></article>
+        <article class="model-card"><span class="model-number">03</span><small>KIỂM SOÁT LEAKAGE</small><h3>Time-aware split</h3><p>Lag và rolling luôn shift trước khi tính; test set chỉ được mở một lần sau khi chốt model.</p></article>
+        <article class="model-card metric-card"><span class="model-number">04</span><small>TEST RMSE</small><h3 id="modelRmse">--</h3><p>µg/m³ · cập nhật theo artifact huấn luyện hiện hành.</p></article>
+      </div>
+    </section>
+  </main>
+
+  <footer><div class="brand footer-brand"><span class="brand-mark">☁</span><span><strong>SkyPulse</strong><small>Data that lets cities breathe ahead.</small></span></div><p>Dự án 3 · Học máy nâng cao · Random Forest & Ensemble Learning</p></footer>
+
+  <div class="auth-overlay" id="authOverlay" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="auth-card">
+      <div class="auth-visual">
+        <div class="mini-sky"><span class="mini-orbit"></span><strong>+1h</strong><small>forecast horizon</small></div>
+        <p>Đăng nhập một lần.<br>Quan sát cả bầu trời dữ liệu.</p>
+      </div>
+      <div class="auth-form-wrap">
+        <button class="close-auth" id="closeAuth" type="button" aria-label="Đóng">×</button>
+        <p class="eyebrow"><span></span> IDENTITY SSO</p>
+        <h2 id="authTitle">Chào mừng trở lại</h2>
+        <p class="auth-subtitle">Tài khoản của bạn được dùng chung an toàn với DA1 và DA2.</p>
+        <div class="auth-tabs"><button class="active" data-mode="login" type="button">Đăng nhập</button><button data-mode="register" type="button">Đăng ký</button></div>
+        <form id="authForm">
+          <label>Email<input id="emailInput" type="email" autocomplete="email" required placeholder="you@example.com"></label>
+          <label>Mật khẩu<input id="passwordInput" type="password" autocomplete="current-password" minlength="8" required placeholder="Tối thiểu 8 ký tự"></label>
+          <button class="submit-auth" id="submitAuth" type="submit">Tiếp tục với SkyPulse</button>
+          <p class="auth-error" id="authError" role="alert"></p>
+        </form>
+        <p class="auth-note">JWT được giữ trong session của trình duyệt và tự xóa khi đóng tab.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+</body>
+</html>

@@ -1,0 +1,55 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from forecast_app.config import Settings
+from forecast_app.db import Database
+from forecast_app.model_service import ModelService
+from forecast_app.state import RealtimeState
+
+
+def event(sequence: int, timestamp: datetime, session: str = "session-a") -> dict:
+    return {
+        "session_id": session,
+        "sequence": sequence,
+        "source_datetime": timestamp.isoformat(),
+        "observations": [{
+            "station": "Dongsi", "pm25": 20 + sequence, "pm10": 35 + sequence,
+            "so2": 8, "no2": 22, "co": 600, "o3": 40, "temperature": 18,
+            "pressure": 1012, "dew_point": 7, "rain": 0, "wind_speed": 2.4,
+        }],
+    }
+
+
+@pytest.mark.asyncio
+async def test_duplicate_session_and_buffer_recovery(tmp_path: Path):
+    settings = Settings(
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'state.db'}",
+        enable_consumer=False,
+        allow_model_fallback=True,
+        buffer_hours=48,
+    )
+    database = Database(settings.database_url)
+    await database.create_schema()
+    model = ModelService(Path("missing.joblib"), Path("missing-features.json"), Path("missing-metrics.json"), "test-v1", allow_fallback=True)
+    state = RealtimeState(database, model, settings)
+    start = datetime.now(UTC) - timedelta(hours=25)
+    for sequence in range(26):
+        assert await state.process_event(event(sequence, start + timedelta(hours=sequence)))
+    assert len(state.latest_forecasts()) == 1
+
+    recovered = RealtimeState(database, model, settings)
+    await recovered.restore()
+    assert recovered.source_session_id == "session-a"
+    assert recovered.last_sequence == 25
+    assert recovered.status()["buffer_depths"]["Dongsi"] == 26
+    assert len(recovered.latest_forecasts()) == 1
+
+    assert await state.process_event(event(25, start + timedelta(hours=25))) is False
+    assert await state.process_event(event(1, start + timedelta(hours=27), "session-b")) is True
+    assert state.source_session_id == "session-b"
+    assert state.status()["buffer_depths"]["Dongsi"] == 1
+    await database.dispose()
