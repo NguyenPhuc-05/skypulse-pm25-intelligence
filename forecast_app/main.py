@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from forecast_app.auth import get_current_user
+from forecast_app.auth import get_current_user, require_owner
 from forecast_app.config import Settings, get_settings
 from forecast_app.consumer import consume_forever
 from forecast_app.db import Database
@@ -153,6 +153,16 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         _user: dict = Depends(get_current_user),
     ):
         return _state(request).status()
+
+    @app.get("/api/v1/profile")
+    async def profile(user: dict = Depends(get_current_user)):
+        return user
+
+    @app.get("/api/v1/admin/overview")
+    async def admin_overview(request: Request, owner: dict = Depends(require_owner)):
+        runtime = _state(request).status()
+        runtime.pop("last_error", None)
+        return runtime
 
     @app.get("/api/v1/history")
     async def forecast_history(

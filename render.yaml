@@ -48,7 +48,7 @@ projects:
               - key: AUTO_CREATE_SCHEMA
                 value: "true"
               - key: OBSERVATION_SERVICE_HOST
-                value: skypulse-observation-simulator.onrender.com
+                value: beijing-observation-simulator.onrender.com
               - key: ENABLE_CONSUMER
                 value: "true"
               - key: BUFFER_HOURS

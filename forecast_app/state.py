@@ -87,20 +87,32 @@ class RealtimeState:
         self.lock = asyncio.Lock()
 
     async def restore(self) -> None:
-        cutoff = utcnow() - timedelta(hours=self.settings.buffer_hours + 6)
         async with self.database.sessions() as session:
+            checkpoint = await session.get(ConsumerCheckpoint, 1)
+            if checkpoint is None or checkpoint.last_sequence is None:
+                return
             observations = (
                 await session.scalars(
                     select(Observation)
-                    .where(Observation.source_datetime >= cutoff)
-                    .order_by(Observation.source_datetime)
+                    .where(
+                        Observation.source_session_id == checkpoint.source_session_id,
+                        Observation.source_sequence.between(
+                            checkpoint.last_sequence - self.settings.buffer_hours, checkpoint.last_sequence
+                        ),
+                    )
+                    .order_by(Observation.source_sequence)
                 )
             ).all()
             for item in observations:
                 self.buffers[item.station].append(self._observation_to_row(item))
 
             latest_forecasts = (
-                await session.scalars(select(Forecast).order_by(desc(Forecast.observation_time)).limit(100))
+                await session.scalars(
+                    select(Forecast)
+                    .where(Forecast.source_session_id == checkpoint.source_session_id)
+                    .order_by(desc(Forecast.source_sequence))
+                    .limit(100)
+                )
             ).all()
             for forecast in latest_forecasts:
                 self.latest_by_station.setdefault(
@@ -108,13 +120,11 @@ class RealtimeState:
                     self._forecast_to_dict(forecast),
                 )
 
-            checkpoint = await session.get(ConsumerCheckpoint, 1)
-            if checkpoint:
-                self.source_session_id = checkpoint.source_session_id
-                self.last_sequence = checkpoint.last_sequence
-                self.consumer_status = "restored"
-                self.last_event_at = checkpoint.last_event_at
-                self.last_error = checkpoint.last_error
+            self.source_session_id = checkpoint.source_session_id
+            self.last_sequence = checkpoint.last_sequence
+            self.consumer_status = "restored"
+            self.last_event_at = checkpoint.last_event_at
+            self.last_error = checkpoint.last_error
 
     async def mark_consumer(
         self,
@@ -161,6 +171,7 @@ class RealtimeState:
         async with self.lock:
             if session_id != self.source_session_id:
                 self.buffers.clear()
+                self.latest_by_station.clear()
                 self.source_session_id = session_id
                 self.last_sequence = None
             if self.last_sequence is not None and sequence <= self.last_sequence:

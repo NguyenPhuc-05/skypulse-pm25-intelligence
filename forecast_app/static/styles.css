@@ -123,3 +123,29 @@ footer { padding: 26px clamp(22px, 6.5vw, 100px) 42px; display: flex; align-item
   .hero { min-height: auto; padding-inline: 20px; }.hero h1 { font-size: 44px; }.hero-meta { gap: 16px; }.air-orbit-card { margin-top: 15px; }.system-strip { margin-inline: 14px; padding: 12px; grid-template-columns: 1fr 1fr; }.system-strip article { padding: 6px; }.dashboard-section { padding: 75px 16px; }.section-heading { align-items: stretch; flex-direction: column; }.station-select-wrap { width: 100%; }.kpi-grid, .model-grid { grid-template-columns: 1fr; }.station-grid { grid-template-columns: repeat(2, 1fr); }.chart-wrap { height: 290px; }.chart-legend { display: none; }.model-section { margin-inline: 10px; padding: 48px 16px; border-radius: 28px; }.model-card { min-height: 190px; } footer { align-items: flex-start; flex-direction: column; gap: 18px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+
+[hidden] { display: none !important; }
+.main-nav { gap: clamp(12px, 2vw, 24px); overflow-x: auto; white-space: nowrap; }
+.live-board, .workspace-panel {
+  max-width: 1120px;
+  margin: 24px auto;
+  padding: clamp(18px, 4vw, 40px);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: white;
+  scroll-margin-top: 112px;
+}
+.live-board { background: #073f4c; color: #dbfff3; }
+.board-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; margin-top: 16px; }
+.board-tile { display: grid; gap: 7px; text-align: left; padding: 12px; background: #0b5360; color: #dbfff3; border: 1px solid #448d91; border-radius: 10px; cursor: pointer; }
+.board-tile strong { font: 700 21px/1.2 "Space Grotesk", sans-serif; font-variant-numeric: tabular-nums; }
+.board-tile-updated { animation: board-update .65s ease-out; }
+@keyframes board-update { from { background: #247c72; transform: translateY(-3px); } }
+.workspace-panel button, #boardPause { padding: 8px 12px; border: 1px solid #448d91; border-radius: 8px; background: #eafff7; color: #073f4c; cursor: pointer; }
+#adminDetails { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-top: 16px; overflow-wrap: anywhere; }
+#adminDetails p { margin: 0; padding: 9px; background: #eaf8f7; border-radius: 8px; }
+@media (max-width: 820px) {
+  .topbar { height: auto; min-height: 74px; flex-wrap: wrap; }
+  .main-nav { display: flex; order: 3; flex: 0 0 100%; overflow-x: auto; white-space: nowrap; justify-content: flex-start; }
+  .live-board, .workspace-panel { margin-inline: 14px; }
+}

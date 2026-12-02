@@ -42,6 +42,20 @@ async def test_health_and_protected_api(tmp_path: Path, jwt_secret: str):
                 "/api/v1/forecasts/latest",
                 headers={"Authorization": f"Bearer {token}"},
             )
+            headers = {"Authorization": f"Bearer {token}"}
+            assert (await client.get("/api/v1/profile", headers=headers)).json()["id"] == "7"
+            assert (await client.get("/api/v1/admin/overview")).status_code == 401
+            assert (await client.get("/api/v1/admin/overview", headers=headers)).status_code == 403
+            owner_token = jwt.encode(
+                {"sub": "7", "aud": "project-three-api", "is_owner": True},
+                jwt_secret,
+                algorithm="HS256",
+            )
+            admin = await client.get(
+                "/api/v1/admin/overview", headers={"Authorization": f"Bearer {owner_token}"}
+            )
+            assert admin.status_code == 200
+            assert admin.json()["buffer_ready_stations"] == 0
         assert health.status_code == 200
         assert response.status_code == 200
         assert response.json()["count"] == 0

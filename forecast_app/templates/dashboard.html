@@ -29,6 +29,10 @@
       <a class="active" href="#overview">Tổng quan</a>
       <a href="#stations">Trạm đo</a>
       <a href="#model">Mô hình</a>
+      <a href="#board">Bảng trực tuyến</a>
+      <a href="#profile" id="profileLink" hidden>Hồ sơ</a>
+      <a href="#admin" id="adminLink" hidden>Quản trị</a>
+      <a href="#about">Giới thiệu</a>
     </nav>
 
     <div class="header-actions">
@@ -145,6 +149,31 @@
         <article class="model-card"><span class="model-number">03</span><small>KIỂM SOÁT LEAKAGE</small><h3>Time-aware split</h3><p>Lag và rolling luôn shift trước khi tính; test set chỉ được mở một lần sau khi chốt model.</p></article>
         <article class="model-card metric-card"><span class="model-number">04</span><small>TEST RMSE</small><h3 id="modelRmse">--</h3><p>µg/m³ · cập nhật theo artifact huấn luyện hiện hành.</p></article>
       </div>
+    </section>
+    <section class="card live-board" id="board">
+      <h2>Bảng PM2.5 trực tuyến</h2>
+      <p id="boardStatus">Đăng nhập để theo dõi số liệu theo trạm.</p>
+      <button id="boardPause" type="button" aria-pressed="false">Tạm dừng bảng</button>
+      <div id="boardRows" class="board-rows"></div>
+    </section>
+    <section class="card workspace-panel" id="profile" hidden>
+      <h2>Hồ sơ</h2>
+      <p id="profileEmail"></p>
+      <p id="profileRole"></p>
+      <p id="profileId"></p>
+      <button id="logoutButton" type="button">Đăng xuất</button>
+    </section>
+    <section class="card workspace-panel" id="admin" hidden>
+      <h2>Quản trị SkyPulse</h2>
+      <p>Theo dõi phiên nguồn và độ sẵn sàng của các trạm.</p>
+      <button id="adminRefresh" type="button">Làm mới trạng thái</button>
+      <div id="adminDetails" role="status"></div>
+    </section>
+    <section class="card workspace-panel" id="about">
+      <h2>Giới thiệu</h2>
+      <p>Nguyễn Xuân Phúc · 24CKDL</p>
+      <p>SkyPulse là dự án học máy dự báo PM2.5 một giờ tới từ chuỗi quan trắc Bắc Kinh. Dữ liệu trên bảng đến từ luồng phát lại, không đại diện cho chất lượng không khí hiện tại.</p>
+      <a href="https://github.com/NguyenPhuc-05">GitHub của tác giả</a>
     </section>
   </main>
 

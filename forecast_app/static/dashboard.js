@@ -3,7 +3,7 @@ const ui = (id) => document.getElementById(id);
 const state = {
   config: null,
   token: sessionStorage.getItem('skypulse_token'),
-  user: JSON.parse(sessionStorage.getItem('skypulse_user') || 'null'),
+  user: null,
   authMode: 'login',
   forecasts: [],
   observations: [],
@@ -13,6 +13,8 @@ const state = {
   chart: null,
   timer: null,
   refreshing: false,
+  boardPaused: false,
+  boardValues: new Map(),
 };
 
 document.addEventListener('DOMContentLoaded', bootstrap);
@@ -23,7 +25,7 @@ async function bootstrap() {
     state.config = await fetchJSON('/api/v1/config', false);
     await updatePublicHealth();
     if (state.token) {
-      showProfile();
+      await loadProfile();
       await refreshAll();
       startPolling();
     } else {
@@ -35,7 +37,17 @@ async function bootstrap() {
 }
 
 function bindEvents() {
-  ui('profileButton').addEventListener('click', () => state.token ? logoutPrompt() : openAuth());
+  ui('profileButton').addEventListener('click', () => state.user ? location.assign('#profile') : openAuth());
+  ui('logoutButton').addEventListener('click', logoutPrompt);
+  ui('adminLink').addEventListener('click', loadAdmin);
+  ui('adminRefresh').addEventListener('click', loadAdmin);
+  window.addEventListener('hashchange', updateNavigation);
+  ui('boardPause').addEventListener('click', () => {
+    state.boardPaused = !state.boardPaused;
+    ui('boardPause').setAttribute('aria-pressed', String(state.boardPaused));
+    ui('boardPause').textContent = state.boardPaused ? 'Tiếp tục bảng' : 'Tạm dừng bảng';
+    renderBoard();
+  });
   ui('closeAuth').addEventListener('click', closeAuth);
   ui('authForm').addEventListener('submit', submitAuth);
   document.querySelectorAll('.auth-tabs button').forEach((button) => button.addEventListener('click', () => setAuthMode(button.dataset.mode)));
@@ -85,11 +97,9 @@ async function submitAuth(event) {
       body: JSON.stringify({ email, password, client_id: state.config.client_id }),
     });
     state.token = payload.access_token;
-    state.user = payload.user;
     sessionStorage.setItem('skypulse_token', state.token);
-    sessionStorage.setItem('skypulse_user', JSON.stringify(state.user));
+    await loadProfile();
     closeAuth();
-    showProfile();
     await refreshAll();
     startPolling();
   } catch (error) {
@@ -111,8 +121,58 @@ function setAuthMode(mode) {
 
 function openAuth() { ui('authOverlay').classList.add('open'); }
 function closeAuth() { ui('authOverlay').classList.remove('open'); }
-function showProfile() { ui('profileInitial').textContent = (state.user?.email || '?')[0].toUpperCase(); }
-function clearSession() { state.token = null; state.user = null; sessionStorage.removeItem('skypulse_token'); sessionStorage.removeItem('skypulse_user'); clearInterval(state.timer); }
+async function loadProfile() {
+  state.user = await fetchJSON('/api/v1/profile');
+  ui('profileInitial').textContent = (state.user.email || '?')[0].toUpperCase();
+  ui('profileEmail').textContent = state.user.email || '—';
+  ui('profileId').textContent = state.user.id;
+  ui('profileRole').textContent = state.user.is_owner ? 'Quản trị viên' : 'Người dùng';
+  ui('profile').hidden = ui('profileLink').hidden = false;
+  ui('admin').hidden = ui('adminLink').hidden = !state.user.is_owner;
+  updateNavigation();
+  if (location.hash === '#admin' && state.user.is_owner) await loadAdmin();
+}
+
+function updateNavigation() {
+  document.querySelectorAll('.main-nav a').forEach((link) => {
+    link.classList.toggle('active', link.hash === (location.hash || '#overview'));
+  });
+}
+
+async function loadAdmin() {
+  const token = state.token;
+  try {
+    const data = await fetchJSON('/api/v1/admin/overview');
+    if (token !== state.token) return;
+    const details = [
+      ['Kết nối', humanStatus(data.consumer_status)],
+      ['Phiên nguồn', data.source_session_id ?? '—'],
+      ['Gói dữ liệu', data.last_sequence ?? '—'],
+      ['Trạm sẵn sàng', data.buffer_ready_stations],
+      ...Object.entries(data.buffer_depths),
+    ];
+    ui('adminDetails').replaceChildren(...details.map(([label, value]) => {
+      const row = document.createElement('p');
+      row.textContent = `${label} · ${value}`;
+      return row;
+    }));
+  } catch (error) {
+    if (token === state.token) ui('adminDetails').textContent = error.message;
+  }
+}
+
+function clearSession() {
+  state.token = null;
+  state.user = null;
+  state.boardValues.clear();
+  ui('profileInitial').textContent = '?';
+  for (const id of ['profile', 'profileLink', 'admin', 'adminLink']) ui(id).hidden = true;
+  for (const id of ['profileEmail', 'profileRole', 'profileId', 'adminDetails', 'boardRows']) ui(id).replaceChildren();
+  ui('boardStatus').textContent = 'Đăng nhập để theo dõi số liệu theo trạm.';
+  sessionStorage.removeItem('skypulse_token');
+  sessionStorage.removeItem('skypulse_user');
+  clearInterval(state.timer);
+}
 function logoutPrompt() { clearSession(); toast('Đã đăng xuất an toàn'); openAuth(); }
 
 function startPolling() {
@@ -130,6 +190,7 @@ async function updatePublicHealth() {
 async function refreshAll() {
   if (!state.token || state.refreshing) return;
   state.refreshing = true;
+  const token = state.token;
   try {
     const [forecastPayload, observationPayload, status, model] = await Promise.all([
       fetchJSON('/api/v1/forecasts/latest'),
@@ -137,6 +198,7 @@ async function refreshAll() {
       fetchJSON('/api/v1/status'),
       fetchJSON('/api/v1/model'),
     ]);
+    if (token !== state.token) return;
     state.forecasts = forecastPayload.forecasts || [];
     state.observations = observationPayload.observations || [];
     state.status = status;
@@ -146,12 +208,49 @@ async function refreshAll() {
     renderStations();
     renderSelectedStation();
     renderModel();
+    renderBoard();
     await loadHistory();
   } catch (error) {
     if (state.token) toast(error.message);
   } finally {
     state.refreshing = false;
   }
+}
+
+function renderBoard() {
+  if (!state.token) return;
+  const connected = state.status?.consumer_connected;
+  ui('boardStatus').textContent = [
+    state.boardPaused ? 'Đã tạm dừng' : connected ? 'Đang nhận dữ liệu' : 'Đang chờ kết nối',
+    state.boardPaused ? '' : `Gói ${state.status?.last_sequence ?? '—'}`,
+    'Đơn vị µg/m³',
+  ].filter(Boolean).join(' · ');
+  if (state.boardPaused) return;
+  const forecasts = new Map(state.forecasts.map((row) => [row.station, row.predicted_pm25]));
+  const previous = state.boardValues;
+  state.boardValues = new Map();
+  ui('boardRows').replaceChildren(...state.observations.map((observation) => {
+    const { station, pm25 } = observation;
+    const predicted = forecasts.get(station);
+    const value = `${formatNumber(pm25)} → ${formatNumber(predicted)}`;
+    state.boardValues.set(station, value);
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'board-tile';
+    if (previous.has(station) && previous.get(station) !== value) tile.classList.add('board-tile-updated');
+    const label = document.createElement('span');
+    label.textContent = station;
+    const numbers = document.createElement('strong');
+    numbers.textContent = value;
+    tile.title = 'Quan trắc hiện tại → Dự báo một giờ tới';
+    tile.append(label, numbers);
+    tile.addEventListener('click', () => {
+      ui('stationSelect').value = station;
+      ui('stationSelect').dispatchEvent(new Event('change'));
+      location.assign('#stations');
+    });
+    return tile;
+  }));
 }
 
 function syncStationSelector() {

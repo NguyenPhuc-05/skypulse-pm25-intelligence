@@ -34,7 +34,7 @@ async def _process_http_payload(state: RealtimeState, payload: object) -> None:
 async def backfill(state: RealtimeState, settings: Settings) -> None:
     base = settings.effective_observation_http_url
     async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
-        for path in ("/api/v1/live", "/api/v1/live/latest"):
+        for path in ("/api/v1/live/events", "/api/v1/live", "/api/v1/live/latest"):
             try:
                 response = await client.get(base + path)
                 response.raise_for_status()

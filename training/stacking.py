@@ -27,13 +27,12 @@ def fit_time_aware_stack(
     n_splits: int = 5,
 ) -> FittedTimeStack:
     """Fit stacking with rolling-origin OOF predictions grouped by timestamp."""
-    unique_times = np.array(sorted(pd.to_datetime(timestamps).unique()))
-    splitter = TimeSeriesSplit(n_splits=n_splits)
+    time_codes, unique_times = pd.factorize(pd.to_datetime(timestamps, utc=True), sort=True)
+    splitter = TimeSeriesSplit(n_splits=n_splits, gap=1)
     oof = np.full((len(X), len(estimators)), np.nan, dtype=float)
-    timestamp_values = pd.to_datetime(timestamps).to_numpy()
     for train_time_idx, valid_time_idx in splitter.split(unique_times):
-        train_mask = np.isin(timestamp_values, unique_times[train_time_idx])
-        valid_mask = np.isin(timestamp_values, unique_times[valid_time_idx])
+        train_mask = np.isin(time_codes, train_time_idx)
+        valid_mask = np.isin(time_codes, valid_time_idx)
         for column, (_, estimator) in enumerate(estimators):
             fold_model = clone(estimator)
             fold_model.fit(X.loc[train_mask], y.loc[train_mask])
