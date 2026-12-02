@@ -74,6 +74,11 @@
       </div>
     </section>
 
+    <section id="startupStatus" class="startup-status" aria-label="Trạng thái khởi động" role="status" hidden>
+      <p id="startupMessage"></p>
+      <progress id="startupProgress" max="24" value="0" aria-label="Số giờ đã tích lũy" hidden></progress>
+    </section>
+
     <section class="system-strip" data-screen="overview" aria-label="Trạng thái hệ thống">
       <article><span class="system-icon cloud-icon">◌</span><div><small>Nguồn quan trắc</small><strong id="sourceStatus">Đang kết nối</strong><small id="sourceHost"></small></div></article>
       <article><span class="system-icon model-icon">✦</span><div><small>Mô hình</small><strong id="modelStatus">Đang nạp</strong></div></article>

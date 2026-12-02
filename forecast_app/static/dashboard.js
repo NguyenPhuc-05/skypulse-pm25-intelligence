@@ -28,6 +28,10 @@ document.addEventListener('DOMContentLoaded', bootstrap);
 async function bootstrap() {
   bindEvents();
   updateNavigation();
+  await connectDashboard();
+}
+
+async function connectDashboard() {
   try {
     state.config = await fetchJSON('/api/v1/config', false);
     await updatePublicHealth();
@@ -39,8 +43,37 @@ async function bootstrap() {
       openAuth();
     }
   } catch (error) {
-    toast(`Không thể khởi tạo: ${error.message}`);
+    setStartupStatus('Đang kết nối lại với SkyPulse. Dịch vụ Render Free có thể cần thời gian để khởi động.');
+    closeAuth();
+    setTimeout(connectDashboard, 5000);
   }
+}
+
+function setStartupStatus(message, hours = null) {
+  ui('startupStatus').hidden = !message;
+  ui('startupMessage').textContent = message || '';
+  ui('startupProgress').hidden = hours === null;
+  ui('startupProgress').value = hours ?? 0;
+  ui('workspace').classList.toggle('awaiting-data', Boolean(message));
+}
+
+function showRuntimeReadiness(health, runtime = null) {
+  if (!health.consumer_connected) {
+    setStartupStatus('Đang kết nối nguồn quan trắc của giảng viên. SkyPulse tự thử lại khi nguồn sẵn sàng.');
+    return;
+  }
+  if (health.model_api && health.model_api.status !== 'up') {
+    setStartupStatus('Đang chờ API mô hình. Quan trắc vẫn được cập nhật trong thời gian này.');
+    return;
+  }
+  if (runtime && runtime.buffer_ready_stations === 0) {
+    const depth = runtime.buffer_depths?.[state.station] ??
+      Math.max(0, ...Object.values(runtime.buffer_depths || {}));
+    const hours = Math.min(24, Math.max(0, depth - 1));
+    setStartupStatus(`Đang làm nóng dữ liệu: ${hours}/24 giờ quan trắc.`, hours);
+    return;
+  }
+  setStartupStatus('');
 }
 
 function bindEvents() {
@@ -377,6 +410,7 @@ function startPolling() {
 
 async function updatePublicHealth() {
   const health = await fetchJSON('/health', false);
+  showRuntimeReadiness(health);
   ui('sourceHost').textContent = health.observation_source?.host || '';
   ui('databaseStatus').textContent = health.database_connected ? 'Sẵn sàng' : 'Mất kết nối';
   const modelStates = { up: 'API mô hình sẵn sàng', waking: 'Đang đánh thức API mô hình', down: 'API mô hình chưa sẵn sàng' };
@@ -397,7 +431,8 @@ async function refreshAll() {
       fetchJSON('/health', false),
     ]);
     if (token !== state.token) return;
-    state.forecasts = forecastPayload.forecasts || [];
+    state.modelApiStatus = health.model_api?.status;
+    state.forecasts = state.modelApiStatus && state.modelApiStatus !== 'up' ? [] : (forecastPayload.forecasts || []);
     state.observations = observationPayload.observations || [];
     if (status.source_session_id !== state.status?.source_session_id) {
       renderAccuracy();
@@ -409,6 +444,7 @@ async function refreshAll() {
       if (ui('workspace').dataset.activeScreen === 'map') void loadMap();
     }
     state.status = status;
+    showRuntimeReadiness(health, status);
     ui('databaseStatus').textContent = health.database_connected ? 'Sẵn sàng' : 'Mất kết nối';
     if (health.model_api) {
       ui('modelStatus').textContent = health.model_api.status === 'up' ? 'API mô hình sẵn sàng'
@@ -435,7 +471,7 @@ async function refreshAll() {
       }
     }
   } catch (error) {
-    if (state.token) toast(error.message);
+    if (state.token) setStartupStatus('Tạm mất kết nối với SkyPulse. Đang tự thử lại.');
   } finally {
     state.refreshing = false;
   }
@@ -748,7 +784,8 @@ function renderSelectedStation() {
   ui('aqiLabel').textContent = level.label;
   ui('observedNarrative').textContent = level.text;
   ui('observedMeter').style.width = `${Math.min(100, (observed || 0) / 1.5)}%`;
-  ui('forecastTrend').textContent = trendText(observed, predicted);
+  ui('forecastTrend').textContent = predicted === null && state.modelApiStatus && state.modelApiStatus !== 'up'
+    ? 'Đang chờ API mô hình' : trendText(observed, predicted);
   ui('predictionInterval').textContent = forecast.lower_bound == null ? '--' : `${formatNumber(forecast.lower_bound)}–${formatNumber(forecast.upper_bound)} µg/m³`;
   const depth = state.status?.buffer_depths?.[state.station] || 0;
   ui('bufferDepth').textContent = depth;
