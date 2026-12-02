@@ -14,8 +14,9 @@
 ## Trust boundaries
 
 - The browser stores the JWT in `sessionStorage`, never in a cookie or local storage.
-- The FastAPI backend verifies HS256 signature, expiry and `aud=project-three-api`.
-- The shared `JWT_SECRET` is supplied through the runtime secret store and never committed.
+- In local mode, the FastAPI backend verifies HS256 signature, expiry and `aud=project-three-api` with the shared secret.
+- On Render, SkyPulse checks `aud=project-three-api` and delegates signature, expiry and user validation to the Identity Service `/me` endpoint. A short-lived token-hash cache limits cross-region requests without storing the raw token.
+- The signing secret remains only in Identity Service and is never copied into this project or committed.
 - Render connects to PostgreSQL through its internal URL in the same workspace and region.
 - Joblib artifacts are loaded only from the repository's controlled training pipeline.
 

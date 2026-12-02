@@ -82,6 +82,6 @@ Mở `http://127.0.0.1:8100`.
 
 1. Thêm `project-three-api` vào `CLIENT_IDS`.
 2. Thêm origin dashboard mới vào `FRONTEND_ORIGINS`.
-3. Dùng cùng `JWT_SECRET` cho Identity Service và backend SkyPulse qua secret reference của Render.
+3. Bật `VERIFY_TOKENS_WITH_IDENTITY=true` để backend xác minh token qua `/me` của Identity Service; SkyPulse vẫn tự kiểm tra `aud=project-three-api` và không sao chép khóa ký sang project khác.
 
 Xem [kiến trúc](docs/ARCHITECTURE.md) và [checklist nghiệm thu](docs/ACCEPTANCE.md).

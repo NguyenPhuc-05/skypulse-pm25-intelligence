@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr | None = None
     client_id: str = "project-three-api"
     idp_api_url: str = "http://127.0.0.1:8001"
+    verify_tokens_with_identity: bool = False
+    identity_verification_cache_seconds: int = Field(default=30, ge=0, le=300)
     owner_email: str | None = None
 
     log_level: str = "INFO"
@@ -56,8 +58,11 @@ class Settings(BaseSettings):
         if not self.is_production:
             return self
         errors = []
-        if self.jwt_secret is None or len(self.jwt_secret.get_secret_value().strip()) < 32:
-            errors.append("JWT_SECRET must contain at least 32 characters")
+        has_local_secret = (
+            self.jwt_secret is not None and len(self.jwt_secret.get_secret_value().strip()) >= 32
+        )
+        if not has_local_secret and not self.verify_tokens_with_identity:
+            errors.append("configure JWT_SECRET or enable VERIFY_TOKENS_WITH_IDENTITY")
         if not self.database_url.startswith(("postgres://", "postgresql://", "postgresql+asyncpg://")):
             errors.append("DATABASE_URL must use PostgreSQL")
         if self.allow_model_fallback:

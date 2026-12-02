@@ -38,3 +38,16 @@ def test_production_accepts_postgres_https_and_strict_model_loading():
     )
 
     assert settings.is_production is True
+
+
+def test_production_accepts_remote_identity_verification_without_shared_secret():
+    settings = Settings(
+        environment="production",
+        database_url="postgresql://user:password@database.internal/app",
+        jwt_secret=None,
+        idp_api_url="https://identity.example.com",
+        verify_tokens_with_identity=True,
+        allow_model_fallback=False,
+    )
+
+    assert settings.verify_tokens_with_identity is True

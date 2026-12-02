@@ -21,12 +21,12 @@ Validated on 2026-12-02 during the local and GitHub CI review.
 
 ## Platform checks
 
-- 13/13 automated tests passed from `D:\\Du_an_3_Hmnc`.
+- 16/16 automated tests passed from `D:\\Du_an_3_Hmnc`.
 - Ruff and Python bytecode compilation passed.
 - Realtime local simulator streamed 12 stations; health reached `status=ok`, `consumer_status=streaming`, and 12 ready buffers.
 - Protected forecast API returned 12 forecasts from the trained artifact.
 - Desktop and mobile dashboard layouts were visually checked; no horizontal overflow was measured at the mobile breakpoint.
-- Identity contract matches DA1/DA2: `/register`, `/login`, HS256, audience `project-three-api`, and the same public-secret denylist.
+- Identity contract matches DA1/DA2: `/register`, `/login`, `/me`, HS256 and audience `project-three-api`. Local verification supports a shared secret; Render verification keeps the signing key inside Identity Service.
 
 ## Remaining approval gates
 

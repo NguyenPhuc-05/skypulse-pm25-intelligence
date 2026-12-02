@@ -56,11 +56,10 @@ projects:
                 value: project-three-api
               - key: IDP_API_URL
                 value: https://identity-service-v2.onrender.com
-              - key: JWT_SECRET
-                fromService:
-                  type: web
-                  name: identity-service-v2
-                  envVarKey: JWT_SECRET
+              - key: VERIFY_TOKENS_WITH_IDENTITY
+                value: "true"
+              - key: IDENTITY_VERIFICATION_CACHE_SECONDS
+                value: "30"
 
         databases:
           - name: skypulse-postgres
