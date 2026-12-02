@@ -12,6 +12,19 @@ Validated on 2026-12-02 during the local and GitHub CI review.
 - Final test: MAE 10.6859, RMSE 21.0908, R² 0.9546.
 - Artifact: 12.91 MB; SHA-256 `53C9FF7A61439469428F619BE825169A4A6F65F7DDC10FBB486906D62DF0CA26`.
 
+## Stacking validation
+
+Stacking combined Random Forest, Extra Trees and HistGradientBoosting using Ridge and five rolling-origin folds grouped by timestamp. Each fold leaves a one-step gap for the one-hour forecast target. The run used the complete training and validation partitions (278,497 and 68,536 rows).
+
+| Model | Validation MAE | Validation RMSE | Validation R² |
+| --- | ---: | ---: | ---: |
+| Persistence | 14.1110 | 27.6658 | 0.8159 |
+| Random Forest | 8.5730 | 17.0846 | 0.9298 |
+| Weighted Voting | 8.5070 | 17.1966 | 0.9289 |
+| Time-aware Stacking | 8.5303 | 17.3478 | 0.9276 |
+
+Random Forest remains the production model because it had the lowest validation RMSE. The held-out test results above are for Random Forest.
+
 ## Runtime budget
 
 - Process RSS after model load: 202.40 MB.

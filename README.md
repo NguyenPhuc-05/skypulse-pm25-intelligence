@@ -83,7 +83,8 @@ Mở `http://127.0.0.1:8100`.
 `render.yaml` đã triển khai hai Web Service và một PostgreSQL trên gói Free tại Singapore:
 
 - Dashboard/API: <https://skypulse-api-5irf.onrender.com>
-- Observation Simulator: <https://skypulse-observation-simulator.onrender.com>
+- Nguồn production: [DA3-0 dùng chung](https://beijing-observation-simulator.onrender.com).
+- Simulator dự phòng: <https://skypulse-observation-simulator.onrender.com>
 - PostgreSQL: kết nối riêng qua internal URL; không mở truy cập ngoài.
 
 Identity Service dùng chung đã cho phép `project-three-api` và origin của SkyPulse. Production bật `VERIFY_TOKENS_WITH_IDENTITY=true`: backend tự kiểm tra `aud=project-three-api`, sau đó xác minh chữ ký, hạn token và người dùng qua `/me`. Khóa ký vẫn chỉ nằm trong Identity Service, không được sao chép sang project này.
