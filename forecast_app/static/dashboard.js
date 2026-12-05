@@ -111,7 +111,6 @@ function bindEvents() {
     state.lab.favorites = favorites.includes(station)
       ? favorites.filter((name) => name !== station) : [...favorites, station];
     saveLabSettings();
-    [...ui('labRows').querySelectorAll('button')].find((button) => button.dataset.favorite === station)?.focus();
   });
   ui('labFavorites').addEventListener('click', (event) => {
     const station = event.target.closest('button[data-compare]')?.dataset.compare;
