@@ -22,6 +22,7 @@ const state = {
   replayIndex: null,
   replayTimer: null,
   lastPulse: null,
+  lab: readLabSettings(),
 };
 
 document.addEventListener('DOMContentLoaded', bootstrap);
@@ -91,6 +92,34 @@ function bindEvents() {
     });
   });
   ui('boardSort').addEventListener('change', renderBoard);
+  ui('labThreshold').value = state.lab.threshold;
+  ui('labThreshold').addEventListener('input', (event) => {
+    if (!event.target.validity.valid || event.target.value === '') return;
+    state.lab.threshold = event.target.valueAsNumber;
+    saveLabSettings();
+  });
+  for (const [id, key] of [['labFirst', 'first'], ['labSecond', 'second']]) {
+    ui(id).addEventListener('change', (event) => {
+      state.lab[key] = event.target.value;
+      saveLabSettings();
+    });
+  }
+  ui('labRows').addEventListener('click', (event) => {
+    const station = event.target.closest('button[data-favorite]')?.dataset.favorite;
+    if (!station) return;
+    const favorites = state.lab.favorites;
+    state.lab.favorites = favorites.includes(station)
+      ? favorites.filter((name) => name !== station) : [...favorites, station];
+    saveLabSettings();
+    [...ui('labRows').querySelectorAll('button')].find((button) => button.dataset.favorite === station)?.focus();
+  });
+  ui('labFavorites').addEventListener('click', (event) => {
+    const station = event.target.closest('button[data-compare]')?.dataset.compare;
+    if (!station) return;
+    state.lab.first = station;
+    saveLabSettings();
+    ui('labFirst').focus();
+  });
   ui('errorAnalysisGroup').addEventListener('change', renderErrorAnalysis);
   ui('mapHeat').addEventListener('change', renderMap);
   ui('mapLive').addEventListener('click', () => {
@@ -230,6 +259,7 @@ function updateNavigation(resetScroll = false) {
   if (changed && screen === 'admin') void loadAdmin();
   if (changed && screen === 'stations') void loadHistory();
   if (changed && screen === 'board') renderBoard();
+  if (screen === 'air-lab') renderAirLab();
   if (changed && screen === 'overview') renderSelectedStation();
   if (screen === 'map' && (changed || (state.token && !state.mapStations.length))) void loadMap();
   if (screen !== 'map') stopReplay();
@@ -400,6 +430,7 @@ function clearSession() {
   sessionStorage.removeItem('skypulse_token');
   sessionStorage.removeItem('skypulse_user');
   clearInterval(state.timer);
+  renderAirLab();
   if (['#profile', '#admin'].includes(location.hash)) openScreen('overview');
   else updateNavigation();
 }
@@ -459,6 +490,7 @@ async function refreshAll() {
     renderSelectedStation();
     renderModel();
     if (ui('workspace').dataset.activeScreen === 'board') renderBoard();
+    if (ui('workspace').dataset.activeScreen === 'air-lab') renderAirLab();
     if (ui('workspace').dataset.activeScreen === 'map' && state.replayIndex === null) renderMap();
     if (ui('workspace').dataset.activeScreen === 'stations') await loadHistory();
     if (health.model_loaded && (!state.model || (health.model_api && state.model.model_version !== health.model_api.model_version))) {
@@ -731,6 +763,70 @@ function renderBoard() {
   if (focusedStation) tiles.find((tile) => tile.dataset.boardStation === focusedStation)?.focus({ preventScroll: true });
 }
 
+function readLabSettings() {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem('skypulse_air_lab')); } catch {}
+  return {
+    first: typeof saved?.first === 'string' ? saved.first : '',
+    second: typeof saved?.second === 'string' ? saved.second : '',
+    threshold: Number.isInteger(saved?.threshold) && saved.threshold >= 0 && saved.threshold <= 1000 ? saved.threshold : 35,
+    favorites: Array.isArray(saved?.favorites) ? saved.favorites.filter((name) => typeof name === 'string') : [],
+  };
+}
+
+function saveLabSettings() {
+  try { localStorage.setItem('skypulse_air_lab', JSON.stringify(state.lab)); } catch {}
+  renderAirLab();
+}
+
+function renderAirLab() {
+  const observations = new Map((state.token ? state.observations : []).map((row) => [row.station, row]));
+  const forecasts = new Map((state.token ? state.forecasts : []).map((row) => [row.station, row]));
+  const names = [...new Set([...observations.keys(), ...forecasts.keys()])].sort();
+  const { first, second, threshold, favorites } = state.lab;
+  const selected = [names.includes(first) ? first : names[0], names.includes(second) ? second : names[1]];
+  for (const [index, id] of ['labFirst', 'labSecond'].entries()) {
+    const select = ui(id);
+    if (JSON.stringify([...select.options].map((option) => option.value)) !== JSON.stringify(names)) {
+      select.replaceChildren(...names.map((name) => new Option(name, name)));
+    }
+    select.value = selected[index] ?? '';
+    select.disabled = !names.length;
+  }
+  ui('labStatus').textContent = !state.token ? 'Đăng nhập để xem số liệu theo trạm.'
+    : names.length ? 'PM2.5 tính theo µg/m³ · Tự cập nhật theo luồng quan trắc.'
+      : 'Đang chờ dữ liệu quan trắc.';
+  const rows = [...new Set(selected.filter(Boolean))].map((name) => {
+    const forecast = forecasts.get(name);
+    const predicted = numberOrNull(forecast?.predicted_pm25);
+    const label = predicted === null ? 'Chờ dự báo' : predicted > threshold ? 'Vượt ngưỡng' : 'Trong ngưỡng';
+    const favorite = favorites.includes(name);
+    return `<tr><th scope="row">${escapeHTML(name)}</th><td>${formatNumber(observations.get(name)?.pm25)}</td>
+      <td>${formatNumber(predicted)}</td><td>${label}</td>
+      <td><button type="button" data-favorite="${escapeHTML(name)}" aria-label="Yêu thích trạm ${escapeHTML(name)}" aria-pressed="${favorite}">${favorite ? '★ Đã lưu' : '☆ Lưu trạm'}</button></td></tr>`;
+  }).join('');
+  const rowsBody = ui('labRows');
+  if (rowsBody.dataset.rendered !== rows) {
+    const focusedStation = rowsBody.contains(document.activeElement) ? document.activeElement.dataset.favorite : null;
+    rowsBody.innerHTML = rows;
+    rowsBody.dataset.rendered = rows;
+    if (focusedStation) [...rowsBody.querySelectorAll('button')].find((button) => button.dataset.favorite === focusedStation)?.focus();
+  }
+  const [a, b] = selected.map((name) => forecasts.get(name));
+  const aValue = numberOrNull(a?.predicted_pm25);
+  const bValue = numberOrNull(b?.predicted_pm25);
+  ui('labDifference').textContent = names.length > 1 && selected[0] === selected[1] ? 'Chọn hai trạm khác nhau để so sánh.'
+    : aValue !== null && bValue !== null && a.forecast_time && a.forecast_time === b.forecast_time
+      ? `Chênh lệch dự báo cùng thời điểm: ${formatNumber(Math.abs(aValue - bValue))} µg/m³.` : '';
+  const shortcuts = favorites.filter((name) => names.includes(name))
+    .map((name) => `<button type="button" data-compare="${escapeHTML(name)}">${escapeHTML(name)}</button>`).join('');
+  const favoriteList = ui('labFavorites');
+  if (favoriteList.dataset.rendered !== shortcuts) {
+    favoriteList.innerHTML = shortcuts || '<span>Chưa có trạm yêu thích trong danh sách hiện tại.</span>';
+    favoriteList.dataset.rendered = shortcuts;
+  }
+}
+
 function syncStationSelector() {
   const names = [...new Set([...state.forecasts.map((item) => item.station), ...state.observations.map((item) => item.station)])].sort();
   if (!names.length) return;
@@ -801,6 +897,27 @@ function renderSelectedStation() {
   ui('bufferDepth').textContent = depth;
   ui('bufferNarrative').textContent = depth >= 25 ? 'Cửa sổ feature đã đủ cho lag và rolling 24 giờ.' : `Còn ${Math.max(0, 25 - depth)} quan trắc để mô hình sẵn sàng.`;
   renderInsight(observed, predicted, depth);
+  renderStationAdvisory(state.token ? observed : null, state.token ? predicted : null);
+}
+
+function stationAdvice(observed, predicted) {
+  const value = observed === null ? predicted : predicted === null ? observed : Math.max(observed, predicted);
+  if (value === null) return { level: 'waiting', message: 'Chưa đủ dữ liệu PM2.5 để đưa ra gợi ý.' };
+  if (value <= 35) return { level: 'low', message: 'PM2.5 ở mức thấp theo thang SkyPulse. Có thể cân nhắc đi bộ nhẹ nếu AQI chính thức tại chỗ thuận lợi.' };
+  if (value <= 75) return { level: 'moderate', message: 'PM2.5 tăng. Rút ngắn thời gian vận động ngoài trời. Trẻ em, người cao tuổi và người có bệnh tim phổi nên ưu tiên tập trong nhà nếu AQI tại chỗ xấu.' };
+  if (value <= 115) return { level: 'high', message: 'PM2.5 cao. Chuyển buổi tập vào trong nhà. Nếu cần ra ngoài khi AQI xấu, cân nhắc khẩu trang lọc hạt N95 ôm kín mặt và đi trong thời gian ngắn.' };
+  return { level: 'very-high', message: 'PM2.5 rất cao. Hoãn đi bộ hoặc tập ngoài trời. Nếu buộc phải ra ngoài khi AQI xấu, rút ngắn thời gian và cân nhắc đeo N95 ôm kín mặt.' };
+}
+
+function renderStationAdvisory(observed, predicted) {
+  const { level, message } = stationAdvice(observed, predicted);
+  ui('stationAdvisory').dataset.level = level;
+  const source = predicted !== null && (observed === null || predicted > observed)
+    ? `Dự báo +1 giờ: ${formatNumber(predicted)} µg/m³.`
+    : observed === null ? '' : `Quan trắc: ${formatNumber(observed)} µg/m³.`;
+  const text = [observed !== null || predicted !== null ? state.station : '', source, message].filter(Boolean).join(' · ');
+  const result = ui('advisoryResult');
+  if (result.textContent !== text) result.textContent = text;
 }
 
 let airParticleLoop = null;

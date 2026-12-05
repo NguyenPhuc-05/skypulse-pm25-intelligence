@@ -146,6 +146,18 @@ footer { padding: 26px clamp(22px, 6.5vw, 100px) 42px; display: flex; align-item
 .board-tile-updated { animation: board-update .65s ease-out; }
 @keyframes board-update { from { background: #247c72; transform: translateY(-3px); } }
 .workspace-panel button, #boardPause { padding: 8px 12px; border: 1px solid #448d91; border-radius: 8px; background: #eafff7; color: #073f4c; cursor: pointer; }
+.station-advisory { margin-bottom: 16px; border-left: 5px solid #5f838b; }
+.station-advisory h3 { margin: 0 0 8px; }
+.station-advisory[data-level="low"] { border-left-color: #098469; }
+.station-advisory[data-level="moderate"] { border-left-color: #af7900; }
+.station-advisory[data-level="high"] { border-left-color: #bd5522; }
+.station-advisory[data-level="very-high"] { border-left-color: #a23052; }
+.advisory-note { color: var(--muted); font-size: .85rem; margin: 10px 0 0; }
+.air-lab .lab-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 12px; margin: 18px 0; }
+.air-lab label { display: grid; gap: 6px; font-weight: 700; }
+.air-lab select, .air-lab input { width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 8px; background: white; color: var(--ink); }
+.air-lab button[aria-pressed="true"] { background: #c0ecdf; border-color: var(--teal); }
+.air-lab .lab-favorites { display: flex; flex-wrap: wrap; gap: 8px; }
 .workspace-panel { background: linear-gradient(145deg, #e8f7fa, #fff 58%, #def4ee); }
 .panel-hero { display: flex; align-items: center; gap: clamp(14px, 3vw, 32px); margin-bottom: 24px; }
 .panel-hero-split { justify-content: space-between; flex-wrap: wrap; }

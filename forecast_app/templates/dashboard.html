@@ -28,6 +28,7 @@
     <nav class="main-nav" aria-label="Điều hướng chính">
       <a class="active" href="#overview">Tổng quan</a>
       <a href="#stations">Trạm đo</a>
+      <a href="#air-lab">Phòng PM2.5</a>
       <a href="#map">Bản đồ</a>
       <a href="#model">Mô hình</a>
       <a href="#pca">PCA 3D</a>
@@ -96,6 +97,27 @@
       <article><span class="system-icon time-icon">◷</span><div><small>Cập nhật gần nhất</small><strong id="lastUpdate">--:--:--</strong></div></article>
     </section>
 
+    <section class="dashboard-section" id="air-lab" data-screen="air-lab" hidden>
+      <article class="panel workspace-panel air-lab">
+        <h2>Phòng PM2.5</h2>
+        <p>So sánh hai trạm Bắc Kinh và đặt ngưỡng theo dõi của riêng bạn cho dự báo sau 1 giờ.</p>
+        <p id="labStatus" role="status">Đăng nhập để xem số liệu theo trạm.</p>
+        <div class="lab-controls">
+          <label>Trạm thứ nhất <select id="labFirst" disabled></select></label>
+          <label>Trạm thứ hai <select id="labSecond" disabled></select></label>
+          <label>Ngưỡng cá nhân (µg/m³) <input id="labThreshold" type="number" min="0" max="1000" step="1" value="35"></label>
+        </div>
+        <div class="table-scroll"><table class="station-health">
+          <thead><tr><th scope="col">Trạm</th><th scope="col">Quan trắc</th><th scope="col">Dự báo +1 giờ</th><th scope="col">So với ngưỡng</th><th scope="col">Yêu thích</th></tr></thead>
+          <tbody id="labRows"></tbody>
+        </table></div>
+        <p id="labDifference"></p>
+        <h3>Trạm yêu thích</h3>
+        <div id="labFavorites" class="lab-favorites"></div>
+        <p>Trạm yêu thích và ngưỡng được lưu trên trình duyệt này. Ngưỡng dùng để đối chiếu dự báo trong tab.</p>
+      </article>
+    </section>
+
     <section class="dashboard-section" id="stations" data-screen="stations" hidden>
       <div class="section-heading">
         <div><p class="eyebrow"><span></span> LIVE FORECAST</p><h2>Không khí qua từng trạm đo</h2></div>
@@ -104,6 +126,14 @@
         </label>
       </div>
 
+      <aside class="panel station-advisory" id="stationAdvisory" aria-labelledby="advisoryHeading">
+        <h3 id="advisoryHeading">Gợi ý hoạt động ngoài trời</h3>
+        <div id="advisoryResult" role="status">Chọn trạm có dữ liệu để xem gợi ý.</div>
+        <p class="advisory-note">Minh họa từ dữ liệu phát lại của Bắc Kinh và ngưỡng PM2.5 theo giờ của SkyPulse. Hãy kiểm tra AQI chính thức tại nơi bạn đang ở trước khi ra ngoài.
+          <a href="https://www.airnow.gov/publications/activity-guides/air-quality-activity-guide-for-particle-pollution/">Hướng dẫn AirNow</a> ·
+          <a href="https://www.cdc.gov/yellow-book/hcp/environmental-hazards-risks/air-quality-and-ionizing-radiation-during-travel.html">Bảo vệ hô hấp (CDC)</a>
+        </p>
+      </aside>
       <div class="kpi-grid">
         <article class="kpi-card featured">
           <div class="kpi-top"><span>Quan trắc hiện tại</span><span class="mini-badge" id="aqiLabel">Đang chờ</span></div>
