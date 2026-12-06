@@ -3,6 +3,8 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 
 from sqlalchemy import text
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -11,7 +13,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from forecast_app.models import Base
+from forecast_app.models import Base, SkyPulseUser
 
 
 def normalize_async_database_url(url: str) -> str:
@@ -40,6 +42,12 @@ class Database:
     async def create_schema(self) -> None:
         async with self.engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
+
+    async def provision_profile(self, user_id: str) -> None:
+        insert = sqlite_insert if self.engine.dialect.name == "sqlite" else postgres_insert
+        statement = insert(SkyPulseUser).values(user_id=user_id)
+        async with self.sessions.begin() as session:
+            await session.execute(statement.on_conflict_do_nothing(index_elements=[SkyPulseUser.user_id]))
 
     async def ping(self) -> bool:
         try:

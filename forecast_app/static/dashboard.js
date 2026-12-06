@@ -191,11 +191,16 @@ async function submitAuth(event) {
     const base = state.config.idp_api_url;
     if (state.authMode === 'register') {
       await fetchJSON(`${base}/register`, false, { method: 'POST', body: JSON.stringify({ email, password }) });
+      setAuthMode('login');
       toast('Đăng ký thành công. Đang đăng nhập…');
     }
     const payload = await fetchJSON(`${base}/login`, false, {
       method: 'POST',
       body: JSON.stringify({ email, password, client_id: state.config.client_id }),
+    });
+    await fetchJSON('/api/v1/profile/session', false, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${payload.access_token}` },
     });
     state.token = payload.access_token;
     sessionStorage.setItem('skypulse_token', state.token);

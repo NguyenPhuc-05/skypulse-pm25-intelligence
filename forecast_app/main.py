@@ -12,6 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from sqlalchemy.exc import SQLAlchemyError
 
 from forecast_app.auth import get_current_user, require_owner
 from forecast_app.config import Settings, get_settings
@@ -202,6 +203,14 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             sequence = runtime.last_sequence
         result = await run_in_threadpool(project_windows, snapshot)
         return {**result, "source_sequence": sequence}
+
+    @app.post("/api/v1/profile/session")
+    async def provision_profile(request: Request, user: dict = Depends(get_current_user)):
+        try:
+            await request.app.state.database.provision_profile(str(user["id"]))
+        except SQLAlchemyError as exc:
+            raise HTTPException(status_code=503, detail="Chưa thể khởi tạo hồ sơ SkyPulse. Vui lòng thử lại.") from exc
+        return {"status": "ready"}
 
     @app.get("/api/v1/profile")
     async def profile(user: dict = Depends(get_current_user)):

@@ -24,6 +24,13 @@ class Base(DeclarativeBase):
     pass
 
 
+class SkyPulseUser(Base):
+    __tablename__ = "skypulse_users"
+
+    user_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class Observation(Base):
     __tablename__ = "observations"
     __table_args__ = (
