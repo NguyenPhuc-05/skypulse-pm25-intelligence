@@ -41,7 +41,7 @@ async function connectDashboard() {
       await loadProfile();
       await refreshAll();
       startPolling();
-    } else {
+    } else if (!['training', 'model'].includes(ui('workspace').dataset.activeScreen)) {
       openAuth();
     }
   } catch (error) {

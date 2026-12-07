@@ -30,7 +30,8 @@
       <a href="#stations">Trạm đo</a>
       <a href="#air-lab">Phòng PM2.5</a>
       <a href="#map">Bản đồ</a>
-      <a href="#model">Mô hình</a>
+      <a href="#training">Huấn luyện</a>
+      <a href="#model">Đánh giá</a>
       <a href="#pca">PCA 3D</a>
       <a href="#board">Bảng trực tuyến</a>
       <a href="#profile" id="profileLink" hidden>Hồ sơ</a>
@@ -185,21 +186,88 @@
       </article>
     </section>
 
-    <section class="model-section" id="model" data-screen="model" hidden>
+    <section class="workspace-panel model-guide" id="training" data-screen="training" hidden>
+      <header class="panel-hero">
+        <div><h1>Mô hình và huấn luyện</h1><p>SkyPulse dùng Random Forest để dự báo nồng độ PM2.5 của từng trạm trước một giờ.</p></div>
+      </header>
+
+      <div class="panel-grid">
+        <article class="panel-item">
+          <h2>Dữ liệu Bắc Kinh</h2>
+          <p>420.768 bản ghi theo giờ từ 12 trạm, trong giai đoạn 01/03/2013 đến 28/02/2017. Mỗi bản ghi gồm các chất ô nhiễm như PM2.5, PM10, NO₂, cùng các số đo thời tiết như nhiệt độ, lượng mưa và gió.</p>
+          <p><a href="https://archive.ics.uci.edu/dataset/501/beijing+multi+site+air+quality+data">Bộ dữ liệu Beijing Multi-Site Air Quality của UCI</a></p>
+        </article>
+        <article class="panel-item">
+          <h2>Tạo đặc trưng và nhãn</h2>
+          <p>Tại giờ <var>t</var>, đầu vào gồm quan trắc hiện tại, các độ trễ 1, 2, 3, 6, 12 và 24 giờ, cùng trung bình và độ lệch chuẩn trong các cửa sổ 3, 6, 12 và 24 giờ trước đó. Nhãn là PM2.5 của cùng trạm tại <var>t</var> + 1 giờ.</p>
+          <p>Pipeline điền thiếu bằng số đo trước đó của cùng trạm, tối đa 6 giờ, rồi loại các hàng còn thiếu đầu vào hoặc nhãn. Mã trạm được one-hot, còn giờ, thứ và tháng được mã hóa bằng sin và cos.</p>
+        </article>
+        <article class="panel-item">
+          <h2>Đặc trưng gió và trạm lân cận</h2>
+          <p>Mô hình cuối có 36 cột đầu vào trước mã hóa. Bốn cột bổ sung là hai thành phần của vectơ gió, PM2.5 trung bình của các trạm lân cận và PM2.5 trung bình của các trạm đầu gió. Các đặc trưng không gian dùng quan trắc tại giờ dự báo.</p>
+        </article>
+      </div>
+
+      <h2>Random Forest học như thế nào?</h2>
+      <p>Mỗi cây hồi quy chia mẫu bằng các ngưỡng đặc trưng để giảm sai số bình phương trong từng nhánh. Random Forest huấn luyện các cây trên mẫu bootstrap và chỉ xét một phần đặc trưng ở mỗi lần chia. Dự báo cuối là trung bình của 72 cây, với độ sâu tối đa 20 cho mỗi cây. Việc lấy trung bình giúp giảm phương sai giữa các cây.</p>
+
+      <h2>Thử nghiệm và chọn mô hình</h2>
+      <div class="table-scroll"><table class="station-health">
+        <caption>RMSE validation của các mô hình với bộ đặc trưng ban đầu</caption>
+        <thead><tr><th scope="col">Thuật toán</th><th scope="col">Cách học</th><th scope="col">RMSE (µg/m³)</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Random Forest</th><td>Lấy trung bình các cây huấn luyện trên mẫu bootstrap.</td><td>17,08</td></tr>
+          <tr><th scope="row">Extra Trees</th><td>Thử các ngưỡng chia ngẫu nhiên để tăng độ đa dạng giữa các cây.</td><td>17,69</td></tr>
+          <tr><th scope="row">HistGradientBoosting</th><td>Gom giá trị đặc trưng thành các khoảng rồi thêm cây tuần tự để sửa sai số.</td><td>17,29</td></tr>
+          <tr><th scope="row">Voting Regressor</th><td>Lấy trung bình dự báo của ba thuật toán trên với trọng số 0,40 / 0,35 / 0,25.</td><td>17,20</td></tr>
+        </tbody>
+      </table></div>
+      <p>Thử nghiệm bổ sung dùng stacking theo thời gian. Các mô hình cơ sở học trên những cửa sổ quá khứ, rồi hồi quy Ridge học cách kết hợp dự báo trên các cửa sổ kế tiếp. Random Forest có RMSE validation thấp nhất trong lần so sánh ban đầu. Khi giữ nguyên cấu hình rừng, thêm gió và thông tin trạm lân cận giúp RMSE validation giảm từ 17,08 xuống 16,18 µg/m³.</p>
+
+      <h2>Chia tập và hiệu chuẩn khoảng dự báo</h2>
+      <p>Train đến hết 12/2015, validation từ 01/2016 đến hết 08/2016 và test từ 09/2016 đến hết 02/2017. Các mốc áp dụng theo giờ quan trắc đầu vào. Validation dùng chọn mô hình theo RMSE, còn tập test dùng đo khả năng dự báo trên giai đoạn về sau.</p>
+      <p>Với phiên bản cuối, Random Forest được fit trên train. Split conformal lấy phân vị từ sai số tuyệt đối ở phần cuối validation, theo trạm và mức PM2.5 dự báo. Khi nhóm ít mẫu, hệ thống dùng ngưỡng của trạm hoặc toàn mạng. Ngưỡng này tạo khoảng quanh dự báo điểm với độ phủ mục tiêu 80%.</p>
+      <p class="model-guide-links"><a href="#model">Xem đánh giá trên tập test →</a> <a href="https://github.com/NguyenPhuc-05/skypulse-pm25-intelligence/tree/0dfb9a8/training">Mã nguồn huấn luyện ↗</a></p>
+    </section>
+
+    <section class="workspace-panel model-guide" id="model" data-screen="model" hidden>
+      <header class="panel-hero">
+        <div><h1>Đánh giá mô hình SkyPulse</h1><p>Kết quả dự báo trước một giờ trên 50.418 mẫu test.</p></div>
+      </header>
+      <p>Phiên bản <code>random_forest-combined-conformal-v1</code> giảm RMSE khoảng 12,6% so với mốc lấy PM2.5 ở giờ hiện tại làm dự báo cho giờ kế tiếp. Mốc giờ hiện tại được tính thêm trên cùng tập test. Mốc persistence trong báo cáo gốc dùng giá trị của giờ trước đó.</p>
+      <div class="table-scroll"><table class="station-health">
+        <caption>So sánh dự báo điểm trên cùng tập test</caption>
+        <thead><tr><th scope="col">Mô hình</th><th scope="col">MAE (µg/m³)</th><th scope="col">RMSE (µg/m³)</th><th scope="col">R²</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Persistence theo báo cáo gốc (giờ trước)</th><td>18,96</td><td>36,37</td><td>0,8651</td></tr>
+          <tr><th scope="row">Persistence (giờ hiện tại)</th><td>11,50</td><td>23,03</td><td>0,9459</td></tr>
+          <tr><th scope="row">Random Forest gốc</th><td>10,69</td><td>21,09</td><td>0,9546</td></tr>
+          <tr><th scope="row">Random Forest với gió và không gian, bản split conformal</th><td><strong>10,23</strong></td><td><strong>20,12</strong></td><td><strong>0,9587</strong></td></tr>
+        </tbody>
+      </table></div>
+      <p>MAE là độ lệch tuyệt đối trung bình. RMSE nhạy hơn với những lần dự báo sai nhiều. R² đo chất lượng dự báo so với việc luôn dự đoán bằng trung bình của tập test, với 1 là mức khớp hoàn hảo.</p>
+      <div class="panel-grid">
+        <article class="panel-item"><h3>Khoảng dự báo</h3><p>Split conformal bao phủ 79,71% giá trị thực tế, với độ rộng trung bình 27,94 µg/m³. Độ phủ thực nghiệm có thể khác giữa các trạm và các mức ô nhiễm.</p></article>
+        <article class="panel-item"><h3>Các giờ ô nhiễm cao</h3><p>Trên 11.089 mẫu có PM2.5 thực tế từ 150 µg/m³, MAE là 19,17 µg/m³ và bias là −6,31 µg/m³. Dấu âm cho thấy mô hình có xu hướng dự báo thấp ở nhóm này.</p></article>
+        <article class="panel-item"><h3>Tốc độ suy luận</h3><p>Benchmark ghi nhận 143,25 ms cho một lần dự báo theo lô 12 mẫu, đo trực tiếp trên mô hình đã nạp. <a href="https://github.com/NguyenPhuc-05/skypulse-pm25-intelligence/blob/0dfb9a8/artifacts/benchmark.json">Kết quả benchmark ↗</a></p></article>
+      </div>
+      <p class="model-guide-links"><a href="https://github.com/NguyenPhuc-05/skypulse-pm25-intelligence/blob/0dfb9a8/artifacts/metrics.json">Báo cáo chỉ số và kết quả từng trạm ↗</a> <a href="#training">Xem quy trình huấn luyện →</a></p>
+    </section>
+    <section class="model-section" data-screen="model" hidden aria-labelledby="activeModelHeading">
       <div class="section-heading inverse">
-        <div><p class="eyebrow"><span></span> MODEL CARD</p><h2>Minh bạch từ dữ liệu đến quyết định</h2></div>
-        <span class="model-version" id="modelVersion">pm25-ensemble-v1</span>
+        <div><h2 id="activeModelHeading">Mô hình đang phục vụ</h2></div>
+        <span class="model-version" id="modelVersion">Đăng nhập để tải phiên bản</span>
       </div>
       <div class="model-grid">
-        <article class="model-card primary-model"><span class="model-number">01</span><small>THUẬT TOÁN CHỦ LỰC</small><h3 id="modelName">Ensemble Learning</h3><p>Random Forest, Extra Trees và gradient boosting được chọn bằng validation theo thời gian.</p></article>
-        <article class="model-card"><span class="model-number">02</span><small>FEATURE CONTRACT</small><h3><span id="featureCount">--</span> biến đầu vào</h3><p>Feature realtime và training dùng chung một implementation để loại bỏ training-serving skew.</p></article>
-        <article class="model-card"><span class="model-number">03</span><small>KIỂM SOÁT LEAKAGE</small><h3>Time-aware split</h3><p>Lag và rolling luôn shift trước khi tính; test set chỉ được mở một lần sau khi chốt model.</p></article>
-        <article class="model-card metric-card"><span class="model-number">04</span><small>TEST RMSE</small><h3 id="modelRmse">--</h3><p>µg/m³ · cập nhật theo artifact huấn luyện hiện hành.</p></article>
+        <article class="model-card primary-model"><small>MODEL API</small><h3 id="modelName">Đang chờ</h3><p>Thuật toán của phiên bản đang phục vụ dự báo.</p></article>
+        <article class="model-card"><small>ĐẶC TRƯNG</small><h3><span id="featureCount">--</span> biến đầu vào</h3><p>Huấn luyện và dự báo sử dụng cùng cách tạo đặc trưng.</p></article>
+        <article class="model-card"><small>CHÂN TRỜI DỰ BÁO</small><h3>+1 giờ</h3><p>Đánh giá theo thời gian trên cả 12 trạm.</p></article>
+        <article class="model-card metric-card"><small>RMSE TEST</small><h3 id="modelRmse">--</h3><p>µg/m³ · từ báo cáo của phiên bản đang phục vụ.</p></article>
       </div>
     </section>
     <section class="workspace-panel" data-screen="model" hidden>
       <h2>Phân tích lỗi trên tập test</h2>
-      <p id="errorAnalysisNote">Đang tải báo cáo mô hình.</p>
+      <p id="errorAnalysisNote">Đăng nhập để tải bảng phân tích của mô hình hiện hành.</p>
       <label>Nhóm phân tích <select id="errorAnalysisGroup">
         <option value="pollution">Mức PM2.5 thực tế</option>
         <option value="hour">Giờ dự báo tại Bắc Kinh</option>
