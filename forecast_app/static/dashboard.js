@@ -190,7 +190,10 @@ async function submitAuth(event) {
   try {
     const base = state.config.idp_api_url;
     if (state.authMode === 'register') {
-      await fetchJSON(`${base}/register`, false, { method: 'POST', body: JSON.stringify({ email, password }) });
+      await fetchJSON(`${base}/register`, false, {
+        method: 'POST',
+        body: JSON.stringify({ email, password, client_id: state.config.client_id }),
+      });
       setAuthMode('login');
       toast('Đăng ký thành công. Đang đăng nhập…');
     }
@@ -389,7 +392,10 @@ async function loadAdmin() {
   const token = state.token;
   ui('adminMessage').textContent = 'Đang kiểm tra…';
   try {
-    const data = await fetchJSON('/api/v1/admin/overview');
+    const [data, activity] = await Promise.all([
+      fetchJSON('/api/v1/admin/overview'),
+      fetchJSON(`${state.config.idp_api_url}/admin/activity?limit=100`),
+    ]);
     if (token !== state.token) return;
     const details = [
       ['Kết nối', humanStatus(data.consumer_status)],
@@ -401,6 +407,44 @@ async function loadAdmin() {
     ui('adminStations').replaceChildren(...Object.entries(data.buffer_depths).map(([station, depth]) => {
       const row = document.createElement('tr');
       for (const value of [station, depth, depth >= 25 ? 'Sẵn sàng' : 'Đang tích lũy']) {
+        row.insertCell().textContent = value;
+      }
+      return row;
+    }));
+
+    const summary = activity.summary || {};
+    const identityDetails = [
+      ['Người dùng', summary.total_users ?? 0],
+      ['Tài khoản thường', summary.regular_users ?? 0],
+      ['Lượt đăng ký', summary.registrations ?? 0],
+      ['Lượt đăng nhập', summary.logins ?? 0],
+      ['Lượt truy cập', summary.accesses ?? 0],
+    ];
+    ui('adminIdentitySummary').replaceChildren(
+      ...identityDetails.map(([label, value]) => metricCard(label, value)),
+    );
+    ui('adminUsers').replaceChildren(...(activity.users || []).map((user) => {
+      const row = document.createElement('tr');
+      const projects = (user.projects || []).map((project) => project.project_name).join(', ') || 'Chưa ghi nhận';
+      const lastLogin = user.last_login_at
+        ? new Date(user.last_login_at).toLocaleString('vi-VN')
+        : 'Chưa đăng nhập';
+      for (const value of [user.email, user.is_owner ? 'Admin' : 'Người dùng', projects, lastLogin]) {
+        row.insertCell().textContent = value;
+      }
+      return row;
+    }));
+    const eventNames = { register: 'Đăng ký', login: 'Đăng nhập', access: 'Truy cập' };
+    ui('adminActivity').replaceChildren(...(activity.recent_events || []).map((event) => {
+      const row = document.createElement('tr');
+      const occurredAt = event.occurred_at ? new Date(event.occurred_at).toLocaleString('vi-VN') : '—';
+      for (const value of [
+        occurredAt,
+        event.email,
+        event.project_name,
+        eventNames[event.event_type] || event.event_type,
+        event.ip_address || '—',
+      ]) {
         row.insertCell().textContent = value;
       }
       return row;
@@ -429,7 +473,7 @@ function clearSession() {
   window.Plotly?.purge(ui('pcaPlot'));
   ui('profileInitial').textContent = '?';
   for (const id of ['profileLink', 'adminLink']) ui(id).hidden = true;
-  for (const id of ['profileEmail', 'profileRole', 'profileId', 'adminDetails', 'adminStations', 'adminMessage', 'boardRows', 'boardSummary']) ui(id).replaceChildren();
+  for (const id of ['profileEmail', 'profileRole', 'profileId', 'adminDetails', 'adminStations', 'adminIdentitySummary', 'adminUsers', 'adminActivity', 'adminMessage', 'boardRows', 'boardSummary']) ui(id).replaceChildren();
   ui('boardStatus').textContent = 'Đăng nhập để theo dõi số liệu theo trạm.';
   sessionStorage.removeItem('skypulse_token');
   sessionStorage.removeItem('skypulse_user');
