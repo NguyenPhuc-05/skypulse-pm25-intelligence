@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/styles.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
-  <script src="/static/dashboard.js" defer></script>
+  <script src="/static/dashboard.js?v=guest-access-1" defer></script>
 </head>
 <body>
   <div class="aurora aurora-one" aria-hidden="true"></div>
@@ -50,6 +50,7 @@
   <main id="workspace">
     <section class="hero" id="overview" data-screen="overview">
       <div class="hero-copy">
+        <p id="guestNotice" hidden><strong>Chế độ Khách.</strong> Xem quan trắc và dự báo hiện tại. Đăng nhập để dùng lịch sử trạm và công cụ phân tích.</p>
         <p class="eyebrow"><span></span> 12 TRẠM · DỰ BÁO PM2.5 TRƯỚC 1 GIỜ</p>
         <h1>Nhìn thấy chất lượng<br>không khí <em>trước một giờ.</em></h1>
         <p class="hero-description">Random Forest và các mô hình ensemble xử lý dòng quan trắc theo giờ. Mỗi dự báo được lưu cùng phiên dữ liệu, thời điểm và sai số đối chiếu để có thể kiểm tra lại.</p>
@@ -375,6 +376,7 @@
           <label>Email<input id="emailInput" type="email" autocomplete="email" required placeholder="you@example.com"></label>
           <label>Mật khẩu<input id="passwordInput" type="password" autocomplete="current-password" minlength="8" required placeholder="Tối thiểu 8 ký tự"></label>
           <button class="submit-auth" id="submitAuth" type="submit">Tiếp tục với SkyPulse</button>
+          <button class="submit-auth" id="guestAccess" type="button">Truy cập nhanh (Chế độ Khách)</button>
           <p class="auth-error" id="authError" role="alert"></p>
         </form>
         <p class="auth-note">JWT được giữ trong session của trình duyệt và tự xóa khi đóng tab.</p>

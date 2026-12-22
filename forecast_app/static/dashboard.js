@@ -4,6 +4,7 @@ const state = {
   config: null,
   token: sessionStorage.getItem('skypulse_token'),
   user: null,
+  guest: false,
   authMode: 'login',
   forecasts: [],
   observations: [],
@@ -149,6 +150,13 @@ function bindEvents() {
     renderBoard();
   });
   ui('closeAuth').addEventListener('click', closeAuth);
+  ui('guestAccess').addEventListener('click', async () => {
+    state.guest = true;
+    closeAuth();
+    openScreen('overview');
+    await refreshAll();
+    startPolling();
+  });
   ui('authForm').addEventListener('submit', submitAuth);
   document.querySelectorAll('.auth-tabs button').forEach((button) => button.addEventListener('click', () => setAuthMode(button.dataset.mode)));
   ui('stationSelect').addEventListener('change', async (event) => {
@@ -205,6 +213,7 @@ async function submitAuth(event) {
       method: 'POST',
       headers: { Authorization: `Bearer ${payload.access_token}` },
     });
+    state.guest = false;
     state.token = payload.access_token;
     sessionStorage.setItem('skypulse_token', state.token);
     await loadProfile();
@@ -249,6 +258,11 @@ function openScreen(screen) {
 
 function updateNavigation(resetScroll = false) {
   const links = [...document.querySelectorAll('.main-nav a')];
+  const guest = state.guest && !state.token;
+  ui('guestNotice').hidden = !guest;
+  for (const link of links) {
+    if (['#stations', '#air-lab', '#map', '#pca'].includes(link.hash)) link.hidden = guest;
+  }
   const requested = links.find((link) => !link.hidden && link.hash === location.hash);
   const screen = requested?.hash.slice(1) || 'overview';
   const changed = ui('workspace').dataset.activeScreen !== screen;
@@ -457,6 +471,7 @@ async function loadAdmin() {
 
 function clearSession() {
   state.token = null;
+  state.guest = false;
   state.user = null;
   state.boardValues.clear();
   state.pca = null;
@@ -486,7 +501,8 @@ function logoutPrompt() { clearSession(); toast('Đã đăng xuất an toàn'); 
 
 function startPolling() {
   clearInterval(state.timer);
-  state.timer = setInterval(refreshAll, (state.config?.refresh_seconds || 5) * 1000);
+  const seconds = state.config?.refresh_seconds || 5;
+  state.timer = setInterval(refreshAll, (state.guest ? Math.max(seconds, 15) : seconds) * 1000);
 }
 
 async function updatePublicHealth() {
@@ -501,17 +517,24 @@ async function updatePublicHealth() {
 }
 
 async function refreshAll() {
-  if (!state.token || state.refreshing) return;
-  state.refreshing = true;
   const token = state.token;
+  const guest = state.guest && !token;
+  if ((!token && !guest) || state.refreshing) return;
+  state.refreshing = true;
   try {
-    const [forecastPayload, observationPayload, status, health] = await Promise.all([
-      fetchJSON('/api/v1/forecasts/latest'),
-      fetchJSON('/api/v1/observations/latest'),
-      fetchJSON('/api/v1/status'),
+    const prefix = guest ? '/api/v1/guest' : '/api/v1';
+    const [forecastPayload, observationPayload, liveStatus, health] = await Promise.all([
+      fetchJSON(prefix + '/forecasts/latest', !guest),
+      fetchJSON(prefix + '/observations/latest', !guest),
+      guest ? null : fetchJSON('/api/v1/status'),
       fetchJSON('/health', false),
     ]);
-    if (token !== state.token) return;
+    if (token !== state.token || guest !== state.guest) return;
+    const status = liveStatus || {
+      consumer_connected: health.consumer_connected,
+      consumer_status: health.consumer_status,
+      last_event_at: observationPayload.observations?.[0]?.source_datetime,
+    };
     state.modelApiStatus = health.model_api?.status;
     state.forecasts = state.modelApiStatus && state.modelApiStatus !== 'up' ? [] : (forecastPayload.forecasts || []);
     state.observations = observationPayload.observations || [];
@@ -541,7 +564,7 @@ async function refreshAll() {
     if (ui('workspace').dataset.activeScreen === 'air-lab') renderAirLab();
     if (ui('workspace').dataset.activeScreen === 'map' && state.replayIndex === null) renderMap();
     if (ui('workspace').dataset.activeScreen === 'stations') await loadHistory();
-    if (health.model_loaded && (!state.model || (health.model_api && state.model.model_version !== health.model_api.model_version))) {
+    if (!guest && health.model_loaded && (!state.model || (health.model_api && state.model.model_version !== health.model_api.model_version))) {
       try {
         const model = await fetchJSON('/api/v1/model');
         if (token === state.token) {
@@ -553,7 +576,7 @@ async function refreshAll() {
       }
     }
   } catch (error) {
-    if (state.token) setStartupStatus('Tạm mất kết nối với SkyPulse. Đang tự thử lại.');
+    if (state.token || state.guest) setStartupStatus('Tạm mất kết nối với SkyPulse. Đang tự thử lại.');
   } finally {
     state.refreshing = false;
   }
@@ -750,7 +773,7 @@ function renderMapMatrix() {
 }
 
 function renderBoard() {
-  if (!state.token) return;
+  if (!state.token && !state.guest) return;
   const connected = state.status?.consumer_connected;
   ui('boardStatus').textContent = [
     state.boardPaused ? 'Đã tạm dừng' : connected ? 'Đang nhận dữ liệu' : 'Đang chờ kết nối',
@@ -945,7 +968,7 @@ function renderSelectedStation() {
   ui('bufferDepth').textContent = depth;
   ui('bufferNarrative').textContent = depth >= 25 ? 'Cửa sổ feature đã đủ cho lag và rolling 24 giờ.' : `Còn ${Math.max(0, 25 - depth)} quan trắc để mô hình sẵn sàng.`;
   renderInsight(observed, predicted, depth);
-  renderStationAdvisory(state.token ? observed : null, state.token ? predicted : null);
+  renderStationAdvisory(state.token || state.guest ? observed : null, state.token || state.guest ? predicted : null);
 }
 
 function stationAdvice(observed, predicted) {

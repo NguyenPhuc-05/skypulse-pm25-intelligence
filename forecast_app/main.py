@@ -153,12 +153,10 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
                 raise HTTPException(503, "API mô hình dự báo chưa sẵn sàng") from exc
         return request.app.state.model.metadata()
 
-    @app.get("/api/v1/forecasts/latest", response_model=ForecastResponse)
-    async def latest_forecasts(
-        request: Request,
-        station: str | None = None,
-        _user: dict = Depends(get_current_user),
-    ):
+    @app.get("/api/v1/guest/forecasts/latest", response_model=ForecastResponse)
+    @app.get("/api/v1/forecasts/latest", response_model=ForecastResponse,
+             dependencies=[Depends(get_current_user)])
+    async def latest_forecasts(request: Request, station: str | None = None):
         forecasts = _state(request).latest_forecasts(station)
         return {
             "generated_at": datetime.now(UTC),
@@ -177,11 +175,9 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Station forecast not ready")
         return records[0]
 
-    @app.get("/api/v1/observations/latest")
-    async def latest_observations(
-        request: Request,
-        _user: dict = Depends(get_current_user),
-    ):
+    @app.get("/api/v1/guest/observations/latest")
+    @app.get("/api/v1/observations/latest", dependencies=[Depends(get_current_user)])
+    async def latest_observations(request: Request):
         observations = _state(request).latest_observations()
         return {"count": len(observations), "observations": observations}
 

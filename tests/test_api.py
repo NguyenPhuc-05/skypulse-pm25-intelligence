@@ -34,6 +34,14 @@ async def test_health_and_protected_api(tmp_path: Path, jwt_secret: str):
             assert health.json()["database_connected"] is True
             assert health.json()["observation_source"]["host"] == "beijing-observation-simulator.onrender.com"
             assert (await client.get("/api/v1/forecasts/latest")).status_code == 401
+            app.state.database.provision_profile = AsyncMock()
+            for path in ("forecasts/latest", "observations/latest"):
+                guest = await client.get(f"/api/v1/guest/{path}")
+                assert guest.status_code == 200
+                assert guest.json()["count"] == 0
+            assert (await client.get("/api/v1/history")).status_code == 401
+            assert (await client.post("/api/v1/profile/session")).status_code == 401
+            app.state.database.provision_profile.assert_not_awaited()
             token = jwt.encode(
                 {"sub": "7", "aud": "project-three-api"},
                 jwt_secret,
